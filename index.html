@@ -152,6 +152,7 @@ tr.stopped td.sticky1,tr.stopped td.sticky2{color:#6F7C78}
 .stoptag{display:inline-block;margin-left:6px;padding:0 8px;border-radius:99px;background:#DCE3E0;color:#52605C;font-size:.78rem;font-weight:600}
 .stoptag.starttag{background:var(--teal-bg);color:var(--teal-ink)}
 .paygrid{display:grid;gap:10px}
+.attbtns{display:flex;gap:8px;flex-wrap:wrap}
 .sumtable{min-width:760px}
 .sumtable th,.sumtable td{padding:9px 10px}
 .sumtable thead th.right,.sumtable td.right{text-align:right}
@@ -317,6 +318,7 @@ const ICON = {
   minutes:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/></svg>',
   edit:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   plus:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  camera:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
   clip:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg>',
   sheet:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>',
   upload:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/></svg>'
@@ -616,8 +618,9 @@ function viewHome() {
         <button class="btn primary" type="submit">Enter</button>
       </form></div>`;
   }
-  const monthPaid = round2(D.members.reduce((s, m) => s + paidAmt(m.id, CUR_Y, CUR_M), 0) + otherInMonth(CUR_Y, CUR_M));
-  const cash = collectedTotal('all') + otherTotal('all') - expenseTotal('all');
+  const yearIn = round2(collectedTotal(CUR_Y) + otherTotal(CUR_Y)), yearOut = expenseTotal(CUR_Y);
+  const cash = round2(collectedTotal('all') + otherTotal('all') - expenseTotal('all'));
+  const carry = round2(cash - (yearIn - yearOut));   // money brought in from other years, so the tiles always add up
   const last = [...D.minutes].sort((a, b) => b.date.localeCompare(a.date))[0];
   const tile = (href, color, icon, title, sub, fig, cap) => `<a class="tile" style="--c:${color}" href="${href}">${icon}<h2>${title}</h2><span class="sub">${sub}</span><span class="fig num">${fig}</span><span class="cap">${cap}</span></a>`;
   return `<div class="home">
@@ -625,9 +628,9 @@ function viewHome() {
     ${identity}
     <section aria-label="Ledger sections"><p class="tilehead">Choose a section</p>
       <div class="tiles">
-        ${tile('#/membership', '#1B3C8C', ICON.members, 'Membership payment', 'Homeowners, tenants and others', fmt(monthPaid), 'collected in ' + MONTHS_LONG[CUR_M] + ' ' + CUR_Y)}
-        ${tile('#/expenses', '#B80F2A', ICON.expenses, 'Expenses', 'Salary, helps, utilities, projects, others', fmt(expenseTotal(CUR_Y)), 'spent in ' + CUR_Y)}
-        ${tile('#/cash', '#0B7A75', ICON.cash, 'Cash balance', 'Everything collected minus expenses', fmt(cash), 'on hand, all years')}
+        ${tile('#/membership', '#1B3C8C', ICON.members, 'Membership payment', 'Homeowners, tenants and others', fmt(yearIn), 'collected in ' + CUR_Y + ', whole year')}
+        ${tile('#/expenses', '#B80F2A', ICON.expenses, 'Expenses', 'Salary, helps, utilities, projects, others', fmt(yearOut), 'spent in ' + CUR_Y + ', whole year')}
+        ${tile('#/cash', '#0B7A75', ICON.cash, 'Cash balance', 'Everything collected minus expenses', fmt(cash), carry ? 'cash on hand, including ' + fmt(carry) + ' carried over from other years' : 'cash on hand: collected minus spent')}
         ${tile('#/minutes', '#D99A00', ICON.minutes, 'Minutes of the meeting', 'Notes, photos and files', last ? fmtDate(last.date) : 'None yet', last ? 'latest meeting' : 'no minutes recorded')}
       </div></section></div>`;
 }
@@ -1023,7 +1026,7 @@ async function minutesForm(id) {
       <div class="field"><label for="mt">Minutes of the meeting</label><textarea id="mt" placeholder="Type the minutes here, or load them from a text file below.">${esc(draft.text)}</textarea>
         <div><button type="button" class="btn small" data-do="loadtext">${ICON.upload}Load text from a .txt file</button><input type="file" id="tf" accept=".txt,.md,text/plain" hidden></div></div>
       <div class="field"><span class="lbl">Photos</span><div class="photos" id="phs"></div>
-        <div><button type="button" class="btn small" data-do="addphoto">${ICON.plus}Add photos</button><input type="file" id="pf" accept="image/*" multiple hidden></div>
+        <div><div class="attbtns"><button type="button" class="btn small primary" data-do="takephoto">${ICON.camera}Take photo</button><button type="button" class="btn small" data-do="addphoto">${ICON.plus}Add photos</button><input type="file" id="pf" accept="image/*" multiple hidden><input type="file" id="cf" accept="image/*" capture="environment" hidden></div></div>
         <span class="hint">Up to ${MAX_PHOTOS} photos. They are shrunk automatically to keep the site fast.</span></div>
       <div class="field"><span class="lbl">Attached file (PDF, Word or other)</span><div id="fl"></div>
         <div><button type="button" class="btn small" data-do="addfile">${ICON.upload}Attach a file</button><input type="file" id="ff" hidden></div>
@@ -1054,6 +1057,7 @@ async function minutesForm(id) {
     if (f.size > MAX_FILE_BYTES) { $('#mmerr', ov).textContent = `${f.name} is ${fmtBytes(f.size)}. Files must be under ${fmtBytes(MAX_FILE_BYTES)}.`; return; }
     draft.file = {name: f.name, size: f.size, data: await readAsDataURL(f)}; $('#mmerr', ov).textContent = ''; paint();
   };
+  $('#cf', ov).onchange = $('#pf', ov).onchange;   // the camera uses the same handler
   $('#mm', ov).onsubmit = e => {
     e.preventDefault();
     draft.date = $('#md', ov).value; draft.text = $('#mt', ov).value.trim();
@@ -1070,6 +1074,7 @@ async function minutesForm(id) {
     if (act === 'cancel') closeModal(ov);
     if (act === 'loadtext') $('#tf', ov).click();
     if (act === 'addphoto') $('#pf', ov).click();
+    if (act === 'takephoto') $('#cf', ov).click();
     if (act === 'addfile') $('#ff', ov).click();
     if (act === 'rmfile') { draft.file = null; paint(); }
     if (act === 'del' && await confirmBox(`Delete the minutes for ${fmtDate(x.date)}, including its photos and file?`)) {
@@ -1103,15 +1108,20 @@ function mountAttachments(el, list, {editable, onChange} = {}) {
       ${imgs.length ? `<div class="photos">${imgs.map(({a, i}) => `<div class="ph"><button type="button" class="phimg" data-view="${i}" aria-label="Enlarge ${esc(a.name)}"><img src="${a.data}" alt="${esc(a.name)}"></button>${editable ? `<button type="button" class="rm" data-rm="${i}" aria-label="Remove ${esc(a.name)}">×</button>` : ''}</div>`).join('')}</div>` : ''}
       ${files.map(({a, i}) => `<div class="filechip"><span>${esc(a.name)} (${fmtBytes(a.size)})</span><button type="button" class="btn small" data-dl="${i}">Download</button>${editable ? `<button type="button" class="btn small danger" data-rm="${i}">Remove</button>` : ''}</div>`).join('')}
       ${!list.length ? `<p class="hint" style="margin:0 0 8px">${editable ? 'Nothing attached yet.' : 'Nothing attached.'}</p>` : ''}
-      ${editable ? `<div><button type="button" class="btn small" data-add>${ICON.plus}Add photo or file</button><input type="file" data-in accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt" multiple hidden>
-        <span class="hint" style="margin-left:8px">Up to ${MAX_ATT}. Pictures are shrunk automatically. Files up to ${fmtBytes(MAX_FILE_BYTES)}.</span></div><p class="err" data-err role="alert" style="margin:8px 0 0"></p>` : ''}`;
-    const inp = el.querySelector('[data-in]');
-    if (inp) inp.onchange = async ev => {
-      const files2 = [...ev.target.files]; ev.target.value = ''; let err = '';
+      ${editable ? `<div class="attbtns"><button type="button" class="btn small primary" data-cam>${ICON.camera}Take photo</button><button type="button" class="btn small" data-add>${ICON.plus}Add photo or file</button>
+        <input type="file" data-in accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt" multiple hidden><input type="file" data-incam accept="image/*" capture="environment" hidden></div>
+        <p class="hint" style="margin:8px 0 0">Take photo opens the camera on a phone. Up to ${MAX_ATT} per record. Pictures are shrunk automatically. Files up to ${fmtBytes(MAX_FILE_BYTES)}.</p><p class="err" data-err role="alert" style="margin:8px 0 0"></p>` : ''}`;
+    const onPick = async ev => {
+      const files2 = [...ev.target.files], cam = ev.target.hasAttribute('data-incam'); ev.target.value = ''; let err = '';
+      const stamp = todayISO() + ' ' + new Date().toTimeString().slice(0, 5).replace(':', '.');
       for (const f of files2) {
         if (list.length >= MAX_ATT) { err = `Only ${MAX_ATT} attachments fit in one record.`; break; }
         try {
-          if (f.type.startsWith('image/')) { const data = await shrinkImage(f, 1400, 0.72); list.push({id: uid(), name: f.name, kind: 'image', data, size: Math.round(data.length * 0.75)}); }
+          if (f.type.startsWith('image/')) {
+            const data = await shrinkImage(f, 1600, 0.72);
+            const nm = cam || /^image\.\w+$/i.test(f.name) ? 'Photo ' + stamp + (list.length ? ' (' + (list.length + 1) + ')' : '') + '.jpg' : f.name;   // camera files are all called image.jpg on some phones
+            list.push({id: uid(), name: nm, kind: 'image', data, size: Math.round(data.length * 0.75)});
+          }
           else if (f.size > MAX_FILE_BYTES) err = `${f.name} is ${fmtBytes(f.size)}. Files must be under ${fmtBytes(MAX_FILE_BYTES)}.`;
           else list.push({id: uid(), name: f.name, kind: 'file', data: await readAsDataURL(f), size: f.size});
         } catch (er) { err = `${f.name} could not be read.`; }
@@ -1119,12 +1129,14 @@ function mountAttachments(el, list, {editable, onChange} = {}) {
       paint(); if (onChange) onChange();
       const ee = el.querySelector('[data-err]'); if (ee) ee.textContent = err;
     };
+    el.querySelectorAll('[data-in],[data-incam]').forEach(inp => { inp.onchange = onPick; });
   };
   el.onclick = e => {
     const v = e.target.closest('[data-view]'); if (v) return void lightbox(list[+v.dataset.view].data);
     const rm = e.target.closest('[data-rm]'); if (rm) { list.splice(+rm.dataset.rm, 1); paint(); if (onChange) onChange(); return; }
     const dl = e.target.closest('[data-dl]'); if (dl) { const a = list[+dl.dataset.dl]; return void downloadFile(a.name, dataUrlToBlob(a.data)); }
     if (e.target.closest('[data-add]')) el.querySelector('[data-in]').click();
+    if (e.target.closest('[data-cam]')) el.querySelector('[data-incam]').click();
   };
   paint();
 }
