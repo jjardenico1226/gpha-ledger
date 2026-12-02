@@ -1,0 +1,217 @@
+{
+ "version": 1,
+ "updatedAt": "",
+ "rates": {
+  "owner": 300,
+  "tenant": 200
+ },
+ "members": [
+  {
+   "id": "o01",
+   "type": "owner",
+   "house": "302",
+   "name": "Fely Santos"
+  },
+  {
+   "id": "o02",
+   "type": "owner",
+   "house": "303",
+   "name": "Joy/Jovy Santos"
+  },
+  {
+   "id": "o03",
+   "type": "owner",
+   "house": "303",
+   "name": "Nestor Delos Santos"
+  },
+  {
+   "id": "o04",
+   "type": "owner",
+   "house": "304",
+   "name": "Maan Matubang"
+  },
+  {
+   "id": "o05",
+   "type": "owner",
+   "house": "305",
+   "name": "Jacques Brown Santos"
+  },
+  {
+   "id": "o06",
+   "type": "owner",
+   "house": "306",
+   "name": "Robby Navarro"
+  },
+  {
+   "id": "o07",
+   "type": "owner",
+   "house": "306A",
+   "name": "Jeffrey Jardenico"
+  },
+  {
+   "id": "o08",
+   "type": "owner",
+   "house": "306B",
+   "name": "Mako Dizon"
+  },
+  {
+   "id": "o09",
+   "type": "owner",
+   "house": "309",
+   "name": "Vinia Mendez"
+  },
+  {
+   "id": "o10",
+   "type": "owner",
+   "house": "311",
+   "name": "Oj Paulino"
+  },
+  {
+   "id": "o11",
+   "type": "owner",
+   "house": "311",
+   "name": "Ella Licuanan"
+  },
+  {
+   "id": "o12",
+   "type": "owner",
+   "house": "312",
+   "name": "Nelia Hernandez"
+  },
+  {
+   "id": "o13",
+   "type": "owner",
+   "house": "313",
+   "name": "Doc John Cusi"
+  },
+  {
+   "id": "o14",
+   "type": "owner",
+   "house": "314",
+   "name": "Roy Judan"
+  },
+  {
+   "id": "o15",
+   "type": "owner",
+   "house": "315",
+   "name": "Celia Paulino"
+  },
+  {
+   "id": "o16",
+   "type": "owner",
+   "house": "315",
+   "name": "Ronald Famy"
+  },
+  {
+   "id": "o17",
+   "type": "owner",
+   "house": "316",
+   "name": "Al Judan"
+  },
+  {
+   "id": "o18",
+   "type": "owner",
+   "house": "317",
+   "name": "Franco Abella"
+  },
+  {
+   "id": "o19",
+   "type": "owner",
+   "house": "318",
+   "name": "Doc Benj Sanchez"
+  },
+  {
+   "id": "o20",
+   "type": "owner",
+   "house": "319",
+   "name": "Atty Ed Abelia"
+  },
+  {
+   "id": "o21",
+   "type": "owner",
+   "house": "320",
+   "name": "Christina Villegas"
+  },
+  {
+   "id": "o22",
+   "type": "owner",
+   "house": "325",
+   "name": "Liza Anza"
+  },
+  {
+   "id": "t01",
+   "type": "tenant",
+   "house": "302",
+   "name": "Jennie Chan"
+  },
+  {
+   "id": "t02",
+   "type": "tenant",
+   "house": "302",
+   "name": "Derek Mendoza"
+  },
+  {
+   "id": "t03",
+   "type": "tenant",
+   "house": "302",
+   "name": "Angie Santiago"
+  },
+  {
+   "id": "t04",
+   "type": "tenant",
+   "house": "303",
+   "name": "Roland De Chavez"
+  },
+  {
+   "id": "t05",
+   "type": "tenant",
+   "house": "305",
+   "name": "Kevin Iraci"
+  },
+  {
+   "id": "t06",
+   "type": "tenant",
+   "house": "305",
+   "name": "Cynthia Brown"
+  },
+  {
+   "id": "t07",
+   "type": "tenant",
+   "house": "303",
+   "name": "Zechariah Edward Dizon \"Dos\""
+  },
+  {
+   "id": "t08",
+   "type": "tenant",
+   "house": "315",
+   "name": "Richie Santos"
+  },
+  {
+   "id": "t09",
+   "type": "tenant",
+   "house": "432",
+   "name": "Ruby Villa"
+  },
+  {
+   "id": "t10",
+   "type": "tenant",
+   "house": "432",
+   "name": "Richard Barangan"
+  },
+  {
+   "id": "t11",
+   "type": "tenant",
+   "house": "432",
+   "name": "Edna Omaga"
+  },
+  {
+   "id": "t12",
+   "type": "tenant",
+   "house": "432",
+   "name": "Norvin Villa"
+  }
+ ],
+ "payments": {},
+ "expenses": [],
+ "minutes": []
+}
