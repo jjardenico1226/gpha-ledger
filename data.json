@@ -213,5 +213,7 @@
  ],
  "payments": {},
  "expenses": [],
- "minutes": []
+ "minutes": [],
+ "free": {},
+ "receipts": {}
 }
