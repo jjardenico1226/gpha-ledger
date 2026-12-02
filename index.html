@@ -150,7 +150,24 @@ button.cell:hover{border-color:var(--ink);background:#fff}
 tr.stopped td{background:#F3F6F5}
 tr.stopped td.sticky1,tr.stopped td.sticky2{color:#6F7C78}
 .stoptag{display:inline-block;margin-left:6px;padding:0 8px;border-radius:99px;background:#DCE3E0;color:#52605C;font-size:.78rem;font-weight:600}
+.stoptag.starttag{background:var(--teal-bg);color:var(--teal-ink)}
 .paygrid{display:grid;gap:10px}
+.sumtable{min-width:760px}
+.sumtable th,.sumtable td{padding:9px 10px}
+.sumtable thead th.right,.sumtable td.right{text-align:right}
+.sumtable .sticky1{min-width:120px;font-weight:600}
+.sumtable tbody tr:nth-child(even) td{background:#F5FBF8}
+.sumtable td.zero{color:#A3B5AE}
+.sumtable td.total{min-width:170px;background:#EEF6F2}
+.sumtable tbody tr:nth-child(even) td.total{background:#E6F1EC}
+.sumtable tr.peak td{background:#FFF4D6}
+.sumtable tr.peak td.total{background:#FFEBB8}
+.sumtable .tot{display:flex;align-items:baseline;justify-content:flex-end;gap:8px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.mbar{height:6px;border-radius:4px;background:#D9E7E1;margin-top:5px;overflow:hidden}
+.mbar i{display:block;height:100%;border-radius:4px;background:var(--ink)}
+.sumtable tfoot td{font-size:.95rem}
+.sumtable tfoot tr.share td{font-weight:500;color:var(--ink-soft);background:var(--paper)}
+.sumnote{margin:0 0 14px;color:var(--ink-soft)}
 .identity .weblink{margin-top:14px}
 .identity .weblink a{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 .identity .weblink a:hover{background:rgba(255,255,255,.6)}
@@ -357,6 +374,7 @@ function normalize(d) {
     receipts: d.receipts || {},
     expenses: Array.isArray(d.expenses) ? d.expenses : [],
     minutes: Array.isArray(d.minutes) ? d.minutes : [],
+    others: Array.isArray(d.others) ? d.others : [],
     migrations: Array.isArray(d.migrations) ? d.migrations : []
   };
 }
@@ -415,6 +433,25 @@ const MIGRATIONS = [{
       pm[8] = 100;
     }
   }
+}, {
+  id: '2026-12-tenant-start-dates',
+  run() {
+    const setStart = (namePrefix, from) => {
+      const m = D.members.find(x => x.type === 'tenant' && x.name.trim().toLowerCase().startsWith(namePrefix));
+      if (m && !m.from) m.from = from;
+    };
+    setStart('roland de chavez', '2026-05');          // just started May 2026
+    setStart('zechariah edward dizon', '2026-10');    // just started October 2026
+  }
+}, {
+  id: '2026-12-other-income',
+  run() {
+    D.others = D.others || [];
+    const add = (month, desc, amount) => { if (!D.others.some(o => o.desc.toLowerCase() === desc.toLowerCase())) D.others.push({id: uid(), month, desc, amount}); };
+    add('2026-01', 'Turnover money from 2025', 28046);
+    add(todayISO().slice(0, 7), 'Late payment of Jorell for 2024 and 2025', 4800);
+    add('2026-06', 'Lyn Lopes gave', 2000);
+  }
 }];
 function applyMigrations() {
   if (!isT() || !D) return;
@@ -443,6 +480,9 @@ function collectedTotal(year, type) {
   years.forEach(y => { const p = D.payments[y] || {}; for (const id in p) if (ids.has(id)) for (const mi in p[id]) t += p[id][mi]; });
   return round2(t);
 }
+const otherTotal = year => round2((D.others || []).filter(o => year === 'all' || o.month.startsWith(String(year))).reduce((s, o) => s + o.amount, 0));
+const otherInMonth = (y, mi) => round2((D.others || []).filter(o => o.month === y + '-' + String(mi + 1).padStart(2, '0')).reduce((s, o) => s + o.amount, 0));
+const fmtMonth = ym => MONTHS_LONG[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
 const inYear = (iso, year) => year === 'all' || iso.startsWith(String(year));
 function expenseTotal(year, cat) {
   return round2(D.expenses.filter(e => inYear(e.date, year) && (!cat || e.category === cat)).reduce((s, e) => s + e.amount, 0));
@@ -452,6 +492,7 @@ function yearOptions(extra) {
   for (let y = CUR_Y - 2; y <= Math.max(2032, CUR_Y + 1); y++) set.add(y);
   Object.keys(D.payments).forEach(y => set.add(+y));
   D.expenses.forEach(e => set.add(+e.date.slice(0, 4)));
+  (D.others || []).forEach(o => set.add(+o.month.slice(0, 4)));
   if (extra) set.add(extra);
   return [...set].sort((a, b) => a - b);
 }
@@ -575,8 +616,8 @@ function viewHome() {
         <button class="btn primary" type="submit">Enter</button>
       </form></div>`;
   }
-  const monthPaid = D.members.reduce((s, m) => s + paidAmt(m.id, CUR_Y, CUR_M), 0);
-  const cash = collectedTotal('all') - expenseTotal('all');
+  const monthPaid = round2(D.members.reduce((s, m) => s + paidAmt(m.id, CUR_Y, CUR_M), 0) + otherInMonth(CUR_Y, CUR_M));
+  const cash = collectedTotal('all') + otherTotal('all') - expenseTotal('all');
   const last = [...D.minutes].sort((a, b) => b.date.localeCompare(a.date))[0];
   const tile = (href, color, icon, title, sub, fig, cap) => `<a class="tile" style="--c:${color}" href="${href}">${icon}<h2>${title}</h2><span class="sub">${sub}</span><span class="fig num">${fig}</span><span class="cap">${cap}</span></a>`;
   return `<div class="home">
@@ -584,9 +625,9 @@ function viewHome() {
     ${identity}
     <section aria-label="Ledger sections"><p class="tilehead">Choose a section</p>
       <div class="tiles">
-        ${tile('#/membership', '#1B3C8C', ICON.members, 'Membership payment', 'Homeowners and tenants', fmt(monthPaid), 'collected in ' + MONTHS_LONG[CUR_M] + ' ' + CUR_Y)}
+        ${tile('#/membership', '#1B3C8C', ICON.members, 'Membership payment', 'Homeowners, tenants and others', fmt(monthPaid), 'collected in ' + MONTHS_LONG[CUR_M] + ' ' + CUR_Y)}
         ${tile('#/expenses', '#B80F2A', ICON.expenses, 'Expenses', 'Salary, helps, utilities, projects, others', fmt(expenseTotal(CUR_Y)), 'spent in ' + CUR_Y)}
-        ${tile('#/cash', '#0B7A75', ICON.cash, 'Cash balance', 'Membership payments minus expenses', fmt(cash), 'on hand, all years')}
+        ${tile('#/cash', '#0B7A75', ICON.cash, 'Cash balance', 'Everything collected minus expenses', fmt(cash), 'on hand, all years')}
         ${tile('#/minutes', '#D99A00', ICON.minutes, 'Minutes of the meeting', 'Notes, photos and files', last ? fmtDate(last.date) : 'None yet', last ? 'latest meeting' : 'no minutes recorded')}
       </div></section></div>`;
 }
@@ -610,7 +651,76 @@ function monthly(type, y) {
 }
 const memReceipts = (y, id) => (D.receipts[y] && D.receipts[y][id]) || [];
 
+function memHead(y, type) {
+  const addAct = type === 'other' ? 'addother' : 'addmember';
+  const addLabel = type === 'owner' ? 'Add homeowner' : type === 'tenant' ? 'Add tenant' : 'Add other income';
+  const intro = type === 'other'
+    ? 'Money received that is not a monthly dues payment. It counts as collected.'
+    : `${fmt(D.rates.owner)} per month for homeowners, ${fmt(D.rates.tenant)} per month for tenants. December is FREE for members who pay the whole year at once.`;
+  const tab = (v, name) => `<button data-act="tab" data-v="${v}" aria-pressed="${type === v}">${name}</button>`;
+  return `<div class="pagehead"><div><h1>Membership payment</h1><p>${intro}</p></div>
+      <div class="tools">${yearSelect(false)}
+        <div class="seg" role="group" aria-label="Show">${tab('owner', 'Homeowners')}${tab('tenant', 'Tenants')}${tab('other', 'Others')}</div>
+        <button class="btn" data-act="exportmem">${ICON.sheet}Export Excel</button>
+        ${isT() ? `<button class="btn primary" data-act="${addAct}">${ICON.plus}${addLabel}</button>` : ''}</div></div>`;
+}
+function viewOthers() {
+  const y = S.year;
+  const list = D.others.filter(o => o.month.startsWith(String(y))).sort((a, b) => b.month.localeCompare(a.month) || b.amount - a.amount);
+  const ot = otherTotal(y), ow = collectedTotal(y, 'owner'), te = collectedTotal(y, 'tenant'), all = round2(ow + te + ot);
+  const bar = (name, v, color) => `<div class="hbar" style="--c:${color}"><span class="nm">${name}</span>
+    <div class="track" role="img" aria-label="${name}: ${fmt(v)}"><div class="fill" style="width:${all ? v / all * 100 : 0}%;${v ? '' : 'min-width:0'}"></div></div>
+    <span class="val"><span>${fmt(v)}</span><span style="color:var(--ink-soft);font-weight:600">${all ? Math.round(v / all * 100) + '%' : '–'}</span></span></div>`;
+  return `${topbar('membership')}<main>
+    ${memHead(y, 'other')}
+    <ul class="stats num">
+      <li style="--c:#D99A00"><b>${fmt(ot)}</b><span>Others collected in ${y}</span></li>
+      <li style="--c:#0B7A75"><b>${fmt(all)}</b><span>All collected in ${y}, including others</span></li></ul>
+    <section class="panel"><h2>Where the collected money came from, ${y}</h2>
+      <p class="note">Homeowners and tenants pay monthly dues. Others is any other money received.</p>
+      <div class="hbars">${bar('Homeowners', ow, '#1B3C8C')}${bar('Tenants', te, '#0B7A75')}${bar('Others', ot, '#D99A00')}</div></section>
+    <div class="tablewrap"><table>
+      <thead><tr><th class="left">Month received</th><th class="left">Description</th><th class="right">Amount</th>${isT() ? '<th></th>' : ''}</tr></thead>
+      <tbody>${list.length ? list.map(o => `<tr><td class="left">${fmtMonth(o.month)}</td><td class="left" style="white-space:normal;min-width:220px">${esc(o.desc)}</td><td class="right num"><b>${fmt(o.amount)}</b></td>
+        ${isT() ? `<td><button class="btn small" data-act="editother" data-id="${o.id}" aria-label="Edit ${esc(o.desc)}">${ICON.edit}Edit</button></td>` : ''}</tr>`).join('')
+        : `<tr><td colspan="4" class="empty"><b>No other income recorded for ${y}</b>${isT() ? 'Use Add other income to record one.' : 'Check back after the treasurer posts entries.'}</td></tr>`}</tbody>
+      ${list.length ? `<tfoot><tr><td colspan="2" class="left">Total others, ${y}</td><td class="right num">${fmt(ot)}</td>${isT() ? '<td></td>' : ''}</tr></tfoot>` : ''}
+    </table></div></main>`;
+}
+function otherForm(id) {
+  if (!isT()) return;
+  const x = id ? D.others.find(o => o.id === id) : null;
+  const dflt = S.year === CUR_Y ? todayISO().slice(0, 7) : S.year + '-01';
+  const ov = openModal(`<h2>${x ? 'Edit other income' : 'Add other income'}</h2>
+    <form id="of" novalidate>
+      <div class="field"><label for="om">Month received</label><input id="om" type="month" value="${x ? x.month : dflt}" style="max-width:240px"></div>
+      <div class="field"><label for="od">Description</label><input id="od" type="text" value="${esc(x ? x.desc : '')}" placeholder="e.g. Donation from a neighbor" autocomplete="off"></div>
+      <div class="field"><label for="oa">Amount in pesos</label><input id="oa" type="number" min="0.01" step="0.01" inputmode="decimal" value="${x ? x.amount : ''}"></div>
+      <p class="hint" style="margin:0 0 6px">This amount counts as collected money and is added to the cash balance.</p>
+      <p class="err" id="oerr" role="alert"></p>
+      <div class="actions">${x ? '<div class="left-grp"><button type="button" class="btn danger" data-do="del">Delete</button></div>' : ''}<button type="button" class="btn" data-do="cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
+    </form>`, {label: 'Other income'});
+  $('#of', ov).onsubmit = e => {
+    e.preventDefault();
+    const month = $('#om', ov).value, desc = $('#od', ov).value.trim(), amount = round2(parseFloat($('#oa', ov).value));
+    if (!/^\d{4}-\d{2}$/.test(month)) return void ($('#oerr', ov).textContent = 'Pick the month the money was received.');
+    if (!desc) return void ($('#oerr', ov).textContent = 'Describe where the money came from.');
+    if (!(amount > 0)) return void ($('#oerr', ov).textContent = 'Enter an amount greater than zero.');
+    if (x) Object.assign(x, {month, desc, amount}); else D.others.push({id: uid(), month, desc, amount});
+    S.year = +month.slice(0, 4); S.tab = 'other';
+    touch(); closeModal(ov); render(); toast('Saved');
+  };
+  ov.addEventListener('click', async e => {
+    const a = e.target.closest('[data-do]'); if (!a) return;
+    if (a.dataset.do === 'cancel') closeModal(ov);
+    if (a.dataset.do === 'del' && await confirmBox(`Delete this ${fmt(x.amount)} entry (${x.desc})? It will no longer count as collected.`)) {
+      D.others = D.others.filter(o => o.id !== x.id); touch(); closeModal(ov); render(); toast('Deleted');
+    }
+  });
+}
+
 function viewMembership() {
+  if (S.tab === 'other') return viewOthers();
   const y = S.year, type = S.tab, rate = D.rates[type];
   const list = D.members.filter(m => m.type === type).sort(byHouse);
   const {coll, paid} = monthly(type, y);
@@ -622,14 +732,14 @@ function viewMembership() {
     const stopYM = m.until ? ymIndex(m.until) + 1 : null;
     const stopped = stopYM != null && Math.floor(stopYM / 12) <= y;
     const stopTag = !stopped ? '' : (Math.floor(stopYM / 12) === y ? 'stopped ' + MONTHS[stopYM % 12] : 'stopped');
+    const startYM = m.from ? ymIndex(m.from) : null;
+    const startTag = startYM == null ? '' : (Math.floor(startYM / 12) === y && startYM % 12 > 0 ? 'started ' + MONTHS[startYM % 12] : (Math.floor(startYM / 12) > y ? 'starts ' + MONTHS[startYM % 12] + ' ' + Math.floor(startYM / 12) : ''));
     const cells = MONTHS.map((mn, i) => {
       const p = paidAmt(m.id, y, i); paidYear += p;
       const free = i === 11 && isFree(m.id, y);
       if (!free && !billable(m, y, i) && !p) {
-        const u = ymIndex(m.until);
-        return u != null && y * 12 + i > u
-          ? `<td><span class="cell stopped" role="img" aria-label="${mn}, stopped, moved out">–</span></td>`
-          : `<td><span class="cell na" aria-label="${mn}, not billed">–</span></td>`;
+        const a0 = ymIndex(m.from), notYet = a0 != null && y * 12 + i < a0;
+        return `<td><span class="cell stopped" role="img" aria-label="${mn}, ${notYet ? 'not started yet' : 'stopped, moved out'}" title="${notYet ? 'Not started yet' : 'Stopped (moved out)'}">–</span></td>`;
       }
       const past = isPast(y, i);
       if (!free && past && p < rate) pastDue += rate - p;
@@ -645,16 +755,12 @@ function viewMembership() {
     }).join('');
     const rc = memReceipts(y, m.id).length;
     const att = (isT() || rc) ? `<button class="btn small iconbtn" data-act="mematt" data-id="${m.id}" aria-label="Receipts for ${esc(m.name)}, ${rc} attached" title="Receipts">${ICON.clip}${rc ? `<span class="cnt">${rc}</span>` : ''}</button>` : '';
-    return `<tr class="${stopped ? 'stopped' : ''}"><td class="sticky1">${esc(m.house)}</td><td class="sticky2">${esc(m.name)}${stopped ? `<span class="stoptag">${stopTag}</span>` : ''}</td>${cells}
+    return `<tr class="${stopped ? 'stopped' : ''}"><td class="sticky1">${esc(m.house)}</td><td class="sticky2">${esc(m.name)}${startTag ? `<span class="stoptag starttag">${startTag}</span>` : ''}${stopped ? `<span class="stoptag">${stopTag}</span>` : ''}</td>${cells}
       <td class="num"><b>${paidYear ? fmt(paidYear) : '–'}</b></td><td class="num ${pastDue ? 'past' : ''}">${pastDue ? fmt(pastDue) : '–'}</td>
       <td><div class="actcell">${att}${isT() ? `<button class="btn small iconbtn" data-act="editmember" data-id="${m.id}" aria-label="Edit ${esc(m.name)}" title="Edit">${ICON.edit}</button>` : ''}</div></td></tr>`;
   }).join('');
   return `${topbar('membership')}<main>
-    <div class="pagehead"><div><h1>Membership payment</h1><p>${fmt(D.rates.owner)} per month for homeowners, ${fmt(D.rates.tenant)} per month for tenants. December is FREE for members who pay the whole year at once.</p></div>
-      <div class="tools">${yearSelect(false)}
-        <div class="seg" role="group" aria-label="Member type"><button data-act="tab" data-v="owner" aria-pressed="${type === 'owner'}">Homeowners</button><button data-act="tab" data-v="tenant" aria-pressed="${type === 'tenant'}">Tenants</button></div>
-        <button class="btn" data-act="exportmem">${ICON.sheet}Export Excel</button>
-        ${isT() ? `<button class="btn primary" data-act="addmember">${ICON.plus}Add ${type === 'owner' ? 'homeowner' : 'tenant'}</button>` : ''}</div></div>
+    ${memHead(y, type)}
     <ul class="stats num">
       <li style="--c:#8FA6D6"><b>${fmt(tc)}</b><span>Collectible in ${y}</span></li>
       <li style="--c:#0B7A75"><b>${fmt(tp)}</b><span>Collected (${pct}%)</span></li>
@@ -667,20 +773,56 @@ function viewMembership() {
       <thead><tr><th class="sticky1">House</th><th class="sticky2">${label}</th>${MONTHS.map(m => `<th>${m}</th>`).join('')}<th>Paid</th><th>Past due</th><th><span class="sr">Receipts and actions</span></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="17" class="empty"><b>No ${label.toLowerCase()} yet</b>${isT() ? 'Use the Add button to enter the first one.' : 'The treasurer has not added any.'}</td></tr>`}</tbody>
       <tfoot><tr><td class="sticky1"></td><td class="sticky2">Collected</td>${paid.map(v => `<td class="num">${v ? short(v) : '–'}</td>`).join('')}<td class="num">${fmt(tp)}</td><td></td><td></td></tr></tfoot></table></div>
-      <div class="keyline"><span><i style="background:var(--teal-bg);border:1.5px solid #86CDB6"></i>Paid, amount shown</span><span><i style="background:#FFE9D6;border:1.5px solid #F0A868"></i>Paid part of the month</span><span><i style="background:#FFF3C4;border:1.5px solid #E3C25A"></i>FREE December (paid the whole year at once)</span><span><i style="background:#E3E8E6;border:1.5px solid #CBD3D0"></i>Stopped (moved out)</span><span><i style="background:#FFF0F0;border:1.5px solid #F2C4C4"></i>Not paid for a past month</span><span><i style="border:1.5px dashed #BBD3CB"></i>Not paid yet</span>${isT() ? '<span class="no-print">Click a month to mark it paid. Click a paid month, or right-click, to enter 100, another amount, FREE for December, or clear it.</span>' : ''}</div>
+      <div class="keyline"><span><i style="background:var(--teal-bg);border:1.5px solid #86CDB6"></i>Paid, amount shown</span><span><i style="background:#FFE9D6;border:1.5px solid #F0A868"></i>Paid part of the month</span><span><i style="background:#FFF3C4;border:1.5px solid #E3C25A"></i>FREE December (paid the whole year at once)</span><span><i style="background:#E3E8E6;border:1.5px solid #CBD3D0"></i>Not billed (not started yet, or moved out)</span><span><i style="background:#FFF0F0;border:1.5px solid #F2C4C4"></i>Not paid for a past month</span><span><i style="border:1.5px dashed #BBD3CB"></i>Not paid yet</span>${isT() ? '<span class="no-print">Click a month to mark it paid. Click a paid month, or right-click, to enter 100, another amount, FREE for December, or clear it.</span>' : ''}</div>
     </section></main>`;
 }
 
-function viewExpenses() {
-  const y = S.year;
-  const yearItems = D.expenses.filter(e => e.date.startsWith(String(y)));
-  const items = yearItems.filter(e => S.cat === 'all' || e.category === S.cat).sort((a, b) => b.date.localeCompare(a.date));
-  const total = round2(items.reduce((s, e) => s + e.amount, 0));
+function expenseChrome(y) {
   const chip = (id, name, val, color) => `<button data-act="cat" data-v="${id}" aria-pressed="${S.cat === id}" style="--c:${color}"><b>${name}</b><span class="num">${fmt(val)}</span></button>`;
   return `${topbar('expenses')}<main>
     <div class="pagehead"><div><h1>Expenses</h1><p>Everything the association spent in ${y}.</p></div>
       <div class="tools">${yearSelect(false)}<button class="btn" data-act="exportexp">${ICON.sheet}Export Excel</button>${isT() ? `<button class="btn primary" data-act="addexpense">${ICON.plus}Add expense</button>` : ''}</div></div>
-    <div class="chips" role="group" aria-label="Filter by category">${chip('all', 'All', expenseTotal(y), '#0E2459')}${CATS.map(c => chip(c.id, c.id, expenseTotal(y, c.id), c.color)).join('')}</div>
+    <div class="chips" role="group" aria-label="Filter by category">${chip('all', 'All', expenseTotal(y), '#0E2459')}${CATS.map(c => chip(c.id, c.id, expenseTotal(y, c.id), c.color)).join('')}<button data-act="cat" data-v="summary" aria-pressed="${S.cat === 'summary'}" style="--c:#0E2459"><b>Monthly summary</b><span>table by month</span></button></div>`;
+}
+function expensesByMonth(y) {
+  const rows = MONTHS_LONG.map((name, i) => ({name, i, cats: Object.fromEntries(CATS.map(c => [c.id, 0])), total: 0}));
+  D.expenses.forEach(e => {
+    if (!e.date.startsWith(String(y))) return;
+    const r = rows[+e.date.slice(5, 7) - 1]; if (!r) return;
+    r.cats[e.category] = round2((r.cats[e.category] || 0) + e.amount); r.total = round2(r.total + e.amount);
+  });
+  const catTotals = Object.fromEntries(CATS.map(c => [c.id, round2(rows.reduce((s, r) => s + (r.cats[c.id] || 0), 0))]));
+  return {rows, catTotals, grand: round2(rows.reduce((s, r) => s + r.total, 0))};
+}
+function viewExpenseSummary() {
+  const y = S.year, {rows, catTotals, grand} = expensesByMonth(y);
+  const peakTotal = Math.max(...rows.map(r => r.total), 0), peak = peakTotal > 0 ? rows.find(r => r.total === peakTotal) : null;
+  const active = rows.filter(r => r.total > 0).length;
+  const num = n => n ? n.toLocaleString('en-PH', {minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2}) : '–';
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '–';
+  return `${expenseChrome(y)}
+    <ul class="stats num">
+      <li style="--c:#0E2459"><b>${fmt(grand)}</b><span>Total spent in ${y}</span></li>
+      <li style="--c:#B80F2A"><b>${peak ? peak.name : '–'}</b><span>${peak ? 'Highest month, ' + fmt(peakTotal) : 'Highest month'}</span></li>
+      <li style="--c:#0B7A75"><b>${active ? fmt(round2(grand / active)) : '–'}</b><span>Average per month with spending</span></li></ul>
+    <p class="sumnote">${grand ? `Amounts are in pesos. Each row is one month. The bar under each total shows how that month compares with the highest month.` : `No expenses are recorded for ${y} yet. They will appear here month by month.`}</p>
+    <div class="tablewrap"><table class="sumtable">
+      <thead><tr><th class="sticky1 left">Month</th>${CATS.map(c => `<th class="right"><span class="catdot" style="--c:${c.color}"></span>${c.id}</th>`).join('')}<th class="right">Total</th></tr></thead>
+      <tbody>${rows.map(r => `<tr class="${peak && r.i === peak.i ? 'peak' : ''}"><td class="sticky1">${r.name}</td>
+        ${CATS.map(c => `<td class="right num ${r.cats[c.id] ? '' : 'zero'}">${num(r.cats[c.id])}</td>`).join('')}
+        <td class="right total"><div class="tot"><b>${r.total ? fmt(r.total) : '–'}</b>${peak && r.i === peak.i ? '<span class="tag hi">Highest</span>' : ''}</div>${r.total ? `<div class="mbar" aria-hidden="true"><i style="width:${Math.max(3, r.total / peakTotal * 100)}%"></i></div>` : ''}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td class="sticky1">Total ${y}</td>${CATS.map(c => `<td class="right num">${num(catTotals[c.id])}</td>`).join('')}<td class="right num">${fmt(grand)}</td></tr>
+        <tr class="share"><td class="sticky1">Share of total</td>${CATS.map(c => `<td class="right num">${pct(catTotals[c.id], grand)}</td>`).join('')}<td class="right num">${grand ? '100%' : '–'}</td></tr></tfoot>
+    </table></div></main>`;
+}
+
+function viewExpenses() {
+  const y = S.year;
+  if (S.cat === 'summary') return viewExpenseSummary();
+  const yearItems = D.expenses.filter(e => e.date.startsWith(String(y)));
+  const items = yearItems.filter(e => S.cat === 'all' || e.category === S.cat).sort((a, b) => b.date.localeCompare(a.date));
+  const total = round2(items.reduce((s, e) => s + e.amount, 0));
+  return `${expenseChrome(y)}
     <div class="tablewrap"><table>
       <thead><tr><th class="left">Date</th><th class="left">Category</th><th class="left">Description</th><th class="right">Amount</th><th>Receipts</th>${isT() ? '<th></th>' : ''}</tr></thead>
       <tbody>${items.length ? items.map(e => {
@@ -697,7 +839,7 @@ function viewExpenses() {
 function viewCash() {
   const cy = S.cashYear;
   const owners = collectedTotal(cy, 'owner'), tenants = collectedTotal(cy, 'tenant');
-  const collected = round2(owners + tenants), spent = expenseTotal(cy), bal = round2(collected - spent);
+  const others = otherTotal(cy), collected = round2(owners + tenants + others), spent = expenseTotal(cy), bal = round2(collected - spent);
   const cats = CATS.map(c => ({...c, total: expenseTotal(cy, c.id)}));
   const sorted = [...cats].sort((a, b) => b.total - a.total);
   const max = Math.max(...cats.map(c => c.total), 0);
@@ -705,13 +847,13 @@ function viewCash() {
   const showTags = max > 0 && max !== min;
   const period = cy === 'all' ? 'all years' : cy;
   return `${topbar('cash')}<main>
-    <div class="pagehead"><div><h1>Cash balance</h1><p>Membership payments collected minus expenses, ${period}.</p></div><div class="tools">${yearSelect(true)}</div></div>
+    <div class="pagehead"><div><h1>Cash balance</h1><p>Money collected (membership payments and others) minus expenses, ${period}.</p></div><div class="tools">${yearSelect(true)}</div></div>
     <section class="panel" aria-label="Balance">
       <div class="equation num">
-        <div class="term"><b>${fmt(collected)}</b><span>Membership collected</span></div><div class="op" aria-hidden="true">−</div>
+        <div class="term"><b>${fmt(collected)}</b><span>Collected</span></div><div class="op" aria-hidden="true">−</div>
         <div class="term"><b>${fmt(spent)}</b><span>Expenses</span></div><div class="op" aria-hidden="true">=</div>
         <div class="term result"><b class="${bal < 0 ? 'neg' : 'pos'}">${fmt(bal)}</b><span>Cash balance${bal < 0 ? ' (overspent)' : ''}</span></div></div>
-      <p class="note" style="margin:14px 0 0">Collected includes ${fmt(owners)} from homeowners and ${fmt(tenants)} from tenants.</p></section>
+      <p class="note" style="margin:14px 0 0">Collected includes ${fmt(owners)} from homeowners, ${fmt(tenants)} from tenants and ${fmt(others)} from others.</p></section>
     <section class="panel"><h2>Expenses by category</h2><p class="note">Sorted from the highest to the lowest spending, ${period}.</p>
       <div class="hbars">${sorted.map(c => `<div class="hbar" style="--c:${c.color}"><span class="nm">${c.id}</span>
         <div class="track" role="img" aria-label="${c.id}: ${fmt(c.total)}"><div class="fill" style="width:${max ? c.total / max * 100 : 0}%;${c.total ? '' : 'min-width:0'}"></div></div>
@@ -1069,8 +1211,8 @@ function exportMembership() {
         if (i === 11 && isFree(m.id, y)) return {v: 'FREE', s: 'free'};
         if (p) { if (isPast(y, i) && p < rate) due += rate - p; return {v: p, s: p < rate ? 'partial' : 'paid'}; }
         if (billable(m, y, i)) { if (isPast(y, i)) due += rate; return null; }
-        const u = ymIndex(m.until);
-        return u != null && y * 12 + i > u ? {v: 'stopped', s: 'stopped'} : null;
+        const a0 = ymIndex(m.from);
+        return {v: a0 != null && y * 12 + i < a0 ? 'not yet' : 'stopped', s: 'stopped'};
       });
       const rc = memReceipts(y, m.id);
       rows.push([m.house, m.name, ...cells, {v: paid, s: 'money'}, {v: due, s: 'money'}, rc.length ? rc.map(a => a.name).join(', ') : '']);
@@ -1079,12 +1221,17 @@ function exportMembership() {
     rows.push([{v: '', s: 'bold'}, {v: 'Collected', s: 'bold'}, ...paid.map(v => ({v, s: 'numb'})), {v: paid.reduce((s, v) => s + v, 0), s: 'moneyb'}]);
     return {name: `${label} ${y}`, cols: [8, 28, ...Array(12).fill(8.5), 14, 14, 30], rows, freeze: {x: 2, y: 1}};
   });
-  const sum = [['Month', 'Homeowners collectible', 'Homeowners collected', 'Tenants collectible', 'Tenants collected', 'Total collectible', 'Total collected'].map(H)];
+  const sum = [['Month', 'Homeowners collectible', 'Homeowners collected', 'Tenants collectible', 'Tenants collected', 'Others collected', 'Total collectible', 'Total collected'].map(H)];
   const o = monthly('owner', y), t = monthly('tenant', y);
-  MONTHS_LONG.forEach((mn, i) => sum.push([mn, {v: o.coll[i], s: 'money'}, {v: o.paid[i], s: 'money'}, {v: t.coll[i], s: 'money'}, {v: t.paid[i], s: 'money'}, {v: o.coll[i] + t.coll[i], s: 'money'}, {v: o.paid[i] + t.paid[i], s: 'money'}]));
+  const oth = MONTHS.map((mn, i) => otherInMonth(y, i));
+  MONTHS_LONG.forEach((mn, i) => sum.push([mn, {v: o.coll[i], s: 'money'}, {v: o.paid[i], s: 'money'}, {v: t.coll[i], s: 'money'}, {v: t.paid[i], s: 'money'}, {v: oth[i], s: 'money'}, {v: o.coll[i] + t.coll[i], s: 'money'}, {v: round2(o.paid[i] + t.paid[i] + oth[i]), s: 'money'}]));
   const tot = a => a.reduce((s, v) => s + v, 0);
-  sum.push([{v: 'Total ' + y, s: 'bold'}, ...[tot(o.coll), tot(o.paid), tot(t.coll), tot(t.paid), tot(o.coll) + tot(t.coll), tot(o.paid) + tot(t.paid)].map(v => ({v, s: 'moneyb'}))]);
-  sheets.push({name: `Summary ${y}`, cols: [14, 24, 22, 20, 18, 18, 18], rows: sum, freeze: {y: 1}});
+  sum.push([{v: 'Total ' + y, s: 'bold'}, ...[tot(o.coll), tot(o.paid), tot(t.coll), tot(t.paid), tot(oth), tot(o.coll) + tot(t.coll), round2(tot(o.paid) + tot(t.paid) + tot(oth))].map(v => ({v, s: 'moneyb'}))]);
+  sheets.push({name: `Summary ${y}`, cols: [14, 24, 22, 20, 18, 18, 18, 18], rows: sum, freeze: {y: 1}});
+  const otherRows = D.others.filter(x => x.month.startsWith(String(y))).sort((a, b) => a.month.localeCompare(b.month));
+  sheets.splice(2, 0, {name: `Others ${y}`, cols: [18, 46, 16], freeze: {y: 1}, rows: [['Month received', 'Description', 'Amount'].map(H),
+    ...otherRows.map(x => [fmtMonth(x.month), x.desc, {v: x.amount, s: 'money'}]),
+    [{v: '', s: 'bold'}, {v: 'Total others ' + y, s: 'bold'}, {v: otherTotal(y), s: 'moneyb'}]]});
   downloadFile(`GPHA_Membership_${y}.xlsx`, makeXlsx(sheets));
   toast('Excel file downloaded');
 }
@@ -1096,8 +1243,13 @@ function exportExpenses() {
   items.forEach(e => rows.push([{v: serial(e.date), s: 'date'}, e.category, e.desc, {v: e.amount, s: 'money'}, (e.attachments || []).map(a => a.name).join(', ')]));
   rows.push([{v: '', s: 'bold'}, {v: '', s: 'bold'}, {v: 'Total', s: 'bold'}, {v: round2(items.reduce((s, e) => s + e.amount, 0)), s: 'moneyb'}]);
   const cat = [['Category', 'Total'].map(H), ...CATS.map(c => [c.id, {v: expenseTotal(y, c.id), s: 'money'}]), [{v: 'Total', s: 'bold'}, {v: expenseTotal(y), s: 'moneyb'}]];
+  const em = expensesByMonth(y);
+  const byMonth = [['Month', ...CATS.map(c => c.id), 'Total'].map(H),
+    ...em.rows.map(r => [r.name, ...CATS.map(c => r.cats[c.id] ? {v: r.cats[c.id], s: 'money'} : null), r.total ? {v: r.total, s: 'moneyb'} : null]),
+    [{v: 'Total ' + y, s: 'bold'}, ...CATS.map(c => ({v: em.catTotals[c.id], s: 'moneyb'})), {v: em.grand, s: 'moneyb'}]];
   downloadFile(`GPHA_Expenses_${y}.xlsx`, makeXlsx([
     {name: `Expenses ${y}`, cols: [13, 14, 44, 16, 36], rows, freeze: {y: 1}},
+    {name: `By month ${y}`, cols: [14, ...CATS.map(() => 14), 16], rows: byMonth, freeze: {x: 1, y: 1}},
     {name: `By category ${y}`, cols: [18, 16], rows: cat, freeze: {y: 1}}
   ]));
   toast('Excel file downloaded');
@@ -1377,6 +1529,8 @@ app.addEventListener('click', e => {
     touch(); render();
     $('#live').textContent = `${m.name}, ${MONTHS_LONG[mi]} ${S.year}: marked paid`;
   }
+  else if (act === 'editother') otherForm(a.dataset.id);
+  else if (act === 'addother') otherForm();
   else if (act === 'editmember') memberForm(a.dataset.id);
   else if (act === 'addmember') memberForm();
   else if (act === 'addexpense') expenseForm();
