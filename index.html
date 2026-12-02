@@ -145,6 +145,15 @@ button.cell:hover{border-color:var(--ink);background:#fff}
 .cell.paid{background:var(--teal-bg);border:1.5px solid #86CDB6;color:var(--teal-ink);font-weight:700}
 .cell.late{background:#FFF0F0;border:1.5px solid #F2C4C4}
 .cell.na{border:0;color:#9AB0A8;background:transparent}
+.cell.stopped{background:#E3E8E6;border:1.5px solid #CBD3D0;color:#8A9692}
+.cell.partial{background:#FFE9D6;border:1.5px solid #F0A868;color:#7A3E00;font-weight:700}
+tr.stopped td{background:#F3F6F5}
+tr.stopped td.sticky1,tr.stopped td.sticky2{color:#6F7C78}
+.stoptag{display:inline-block;margin-left:6px;padding:0 8px;border-radius:99px;background:#DCE3E0;color:#52605C;font-size:.78rem;font-weight:600}
+.paygrid{display:grid;gap:10px}
+.identity .weblink{margin-top:14px}
+.identity .weblink a{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.identity .weblink a:hover{background:rgba(255,255,255,.6)}
 .cell.free{background:#FFF3C4;border:1.5px solid #E3C25A;color:#6B4E00;font-weight:800;font-size:.78rem;letter-spacing:.02em}
 td.past{color:var(--red);font-weight:700}
 .keyline{display:flex;gap:18px;flex-wrap:wrap;margin:12px 2px 0;font-size:.88rem;color:var(--ink-soft)}
@@ -347,7 +356,8 @@ function normalize(d) {
     free: d.free || {},
     receipts: d.receipts || {},
     expenses: Array.isArray(d.expenses) ? d.expenses : [],
-    minutes: Array.isArray(d.minutes) ? d.minutes : []
+    minutes: Array.isArray(d.minutes) ? d.minutes : [],
+    migrations: Array.isArray(d.migrations) ? d.migrations : []
   };
 }
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -389,6 +399,29 @@ async function persist() {
     if (minutes && canEditMinutes()) { await Store.set(MIN_KEY, JSON.stringify(minutesDoc())); LOCALM = clone(minutesDoc()); }
     updateStatus();
   } catch (e) { toast('Could not save on this device. Use Publish to download a copy of your work.'); }
+}
+// One-time updates to the saved ledger. Each runs once, only for the treasurer, and never duplicates an entry that is already there.
+const MIGRATIONS = [{
+  id: '2026-12-tenants-and-richie',
+  run() {
+    const hasTenant = name => D.members.some(m => m.type === 'tenant' && m.name.trim().toLowerCase() === name.toLowerCase());
+    const addTenant = (name, from, until) => { if (!hasTenant(name)) D.members.push({id: uid(), type: 'tenant', house: '303', name, from, until}); };
+    addTenant('Maritess Purgatorio', '2026-01', '2026-09');   // stopped October to December 2026 (changed home)
+    addTenant('Neng Miranda', '2026-01', '2026-03');          // stopped April to December 2026 (changed home)
+    const richie = D.members.find(m => m.type === 'tenant' && m.name.trim().toLowerCase() === 'richie santos');
+    if (richie) {                                               // September 2026 payment is 100
+      D.payments[2026] = D.payments[2026] || {};
+      const pm = D.payments[2026][richie.id] = D.payments[2026][richie.id] || {};
+      pm[8] = 100;
+    }
+  }
+}];
+function applyMigrations() {
+  if (!isT() || !D) return;
+  D.migrations = D.migrations || [];
+  let changed = false;
+  MIGRATIONS.forEach(m => { if (!D.migrations.includes(m.id)) { m.run(); D.migrations.push(m.id); changed = true; } });
+  if (changed) touch();
 }
 const ledgerPending = () => isT() && !!D.updatedAt && (!PUB || D.updatedAt > (PUB.updatedAt || ''));
 const minutesPending = () => canEditMinutes() && !!D.minutesUpdatedAt && (!PUBM || D.minutesUpdatedAt > (PUBM.updatedAt || ''));
@@ -480,7 +513,7 @@ function lightbox(src) {
 function niceMax(v) {
   if (v <= 0) return 100;
   const p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
-  return ([1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].find(s => n <= s)) * p;
+  return ([1, 1.2, 1.6, 2, 2.4, 3.2, 4, 4.8, 6, 8, 10].find(s => n <= s)) * p;
 }
 function groupedBars(labels, series) {
   const W = 760, H = 310, L = 54, R = 10, T = 14, B = 34;
@@ -528,7 +561,8 @@ function updateStatus() {
 function viewHome() {
   const identity = `<section class="identity"><div class="logo-wrap"><img src="${LOGO}" alt="G. Pedro Neighborhood Association seal, Barangay New Zaniga, Mandaluyong City"></div>
     <h1>Welcome to GPHA</h1>
-    <p>G. Pedro Neighborhood Association</p><p>Barangay New Zaniga, Mandaluyong City</p></section>`;
+    <p>G. Pedro Neighborhood Association</p><p>Barangay New Zaniga, Mandaluyong City</p>
+    <p class="weblink"><a href="https://jjardenico1226.github.io/GPHA/" target="_blank" rel="noopener noreferrer" aria-label="GPHA website, opens in a new tab">jjardenico1226.github.io/GPHA</a></p></section>`;
   if (!S.role) {
     return `<div class="home">${identity}
       <form class="login" id="login" novalidate>
@@ -585,21 +619,33 @@ function viewMembership() {
   const label = type === 'owner' ? 'Homeowners' : 'Tenants';
   const rows = list.map(m => {
     let pastDue = 0, paidYear = 0;
+    const stopYM = m.until ? ymIndex(m.until) + 1 : null;
+    const stopped = stopYM != null && Math.floor(stopYM / 12) <= y;
+    const stopTag = !stopped ? '' : (Math.floor(stopYM / 12) === y ? 'stopped ' + MONTHS[stopYM % 12] : 'stopped');
     const cells = MONTHS.map((mn, i) => {
       const p = paidAmt(m.id, y, i); paidYear += p;
       const free = i === 11 && isFree(m.id, y);
-      if (!free && !billable(m, y, i) && !p) return `<td><span class="cell na" aria-label="${mn}, not billed">–</span></td>`;
-      const late = !p && !free && isPast(y, i); if (late) pastDue += rate;
-      const cls = 'cell' + (free ? ' free' : p ? ' paid' : late ? ' late' : '');
-      const state = free ? 'FREE, paid the whole year at once' : p ? 'paid ' + p : late ? 'not paid, past due' : 'not paid';
+      if (!free && !billable(m, y, i) && !p) {
+        const u = ymIndex(m.until);
+        return u != null && y * 12 + i > u
+          ? `<td><span class="cell stopped" role="img" aria-label="${mn}, stopped, moved out">–</span></td>`
+          : `<td><span class="cell na" aria-label="${mn}, not billed">–</span></td>`;
+      }
+      const past = isPast(y, i);
+      if (!free && past && p < rate) pastDue += rate - p;
+      const partial = !free && p > 0 && p < rate;
+      const late = !p && !free && past;
+      const cls = 'cell' + (free ? ' free' : partial ? ' partial' : p ? ' paid' : late ? ' late' : '');
+      const state = free ? 'FREE, paid the whole year at once' : partial ? `paid ${p} of ${rate}, balance ${rate - p}` : p ? 'paid ' + p : late ? 'not paid, past due' : 'not paid';
       const aria = `${m.name}, ${MONTHS_LONG[i]} ${y}, ${state}`;
       const txt = free ? 'FREE' : (p || '');
-      return `<td>${isT() ? `<button class="${cls}" data-act="toggle" data-id="${m.id}" data-m="${i}" data-key="c-${m.id}-${i}" aria-label="${esc(aria)}"${i === 11 ? ' title="Click to cycle: paid, FREE, not paid"' : ''}>${txt}</button>`
-                           : `<span class="${cls}" role="img" aria-label="${esc(aria)}">${txt}</span>`}</td>`;
+      const tip = partial ? `Paid ${fmt(p)} of ${fmt(rate)}` : '';
+      return `<td>${isT() ? `<button class="${cls}" data-act="toggle" data-id="${m.id}" data-m="${i}" data-key="c-${m.id}-${i}" aria-label="${esc(aria)}" title="${esc(tip || 'Click to mark paid. Click a paid month, or right-click, to change the amount.')}">${txt}</button>`
+                           : `<span class="${cls}" role="img" aria-label="${esc(aria)}"${tip ? ` title="${esc(tip)}"` : ''}>${txt}</span>`}</td>`;
     }).join('');
     const rc = memReceipts(y, m.id).length;
     const att = (isT() || rc) ? `<button class="btn small iconbtn" data-act="mematt" data-id="${m.id}" aria-label="Receipts for ${esc(m.name)}, ${rc} attached" title="Receipts">${ICON.clip}${rc ? `<span class="cnt">${rc}</span>` : ''}</button>` : '';
-    return `<tr><td class="sticky1">${esc(m.house)}</td><td class="sticky2">${esc(m.name)}</td>${cells}
+    return `<tr class="${stopped ? 'stopped' : ''}"><td class="sticky1">${esc(m.house)}</td><td class="sticky2">${esc(m.name)}${stopped ? `<span class="stoptag">${stopTag}</span>` : ''}</td>${cells}
       <td class="num"><b>${paidYear ? fmt(paidYear) : '–'}</b></td><td class="num ${pastDue ? 'past' : ''}">${pastDue ? fmt(pastDue) : '–'}</td>
       <td><div class="actcell">${att}${isT() ? `<button class="btn small iconbtn" data-act="editmember" data-id="${m.id}" aria-label="Edit ${esc(m.name)}" title="Edit">${ICON.edit}</button>` : ''}</div></td></tr>`;
   }).join('');
@@ -621,7 +667,7 @@ function viewMembership() {
       <thead><tr><th class="sticky1">House</th><th class="sticky2">${label}</th>${MONTHS.map(m => `<th>${m}</th>`).join('')}<th>Paid</th><th>Past due</th><th><span class="sr">Receipts and actions</span></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="17" class="empty"><b>No ${label.toLowerCase()} yet</b>${isT() ? 'Use the Add button to enter the first one.' : 'The treasurer has not added any.'}</td></tr>`}</tbody>
       <tfoot><tr><td class="sticky1"></td><td class="sticky2">Collected</td>${paid.map(v => `<td class="num">${v ? short(v) : '–'}</td>`).join('')}<td class="num">${fmt(tp)}</td><td></td><td></td></tr></tfoot></table></div>
-      <div class="keyline"><span><i style="background:var(--teal-bg);border:1.5px solid #86CDB6"></i>Paid, amount shown</span><span><i style="background:#FFF3C4;border:1.5px solid #E3C25A"></i>FREE December (paid the whole year at once)</span><span><i style="background:#FFF0F0;border:1.5px solid #F2C4C4"></i>Not paid for a past month</span><span><i style="border:1.5px dashed #BBD3CB"></i>Not paid yet</span>${isT() ? '<span class="no-print">Click a month to mark it paid. Click December again for FREE, once more to clear.</span>' : ''}</div>
+      <div class="keyline"><span><i style="background:var(--teal-bg);border:1.5px solid #86CDB6"></i>Paid, amount shown</span><span><i style="background:#FFE9D6;border:1.5px solid #F0A868"></i>Paid part of the month</span><span><i style="background:#FFF3C4;border:1.5px solid #E3C25A"></i>FREE December (paid the whole year at once)</span><span><i style="background:#E3E8E6;border:1.5px solid #CBD3D0"></i>Stopped (moved out)</span><span><i style="background:#FFF0F0;border:1.5px solid #F2C4C4"></i>Not paid for a past month</span><span><i style="border:1.5px dashed #BBD3CB"></i>Not paid yet</span>${isT() ? '<span class="no-print">Click a month to mark it paid. Click a paid month, or right-click, to enter 100, another amount, FREE for December, or clear it.</span>' : ''}</div>
     </section></main>`;
 }
 
@@ -736,7 +782,7 @@ function memberForm(id) {
     if (act === 'payall' || act === 'payfull') {
       const rate = D.rates[type]; D.payments[yr] = D.payments[yr] || {}; const p = D.payments[yr][m.id] = D.payments[yr][m.id] || {};
       const upTo = act === 'payfull' ? 11 : 12;
-      for (let i = 0; i < upTo; i++) if (billable(m, yr, i) && !p[i]) p[i] = rate;
+      for (let i = 0; i < upTo; i++) if (billable(m, yr, i) && (p[i] || 0) < rate) p[i] = rate;
       D.free[yr] = D.free[yr] || {};
       if (act === 'payfull') { delete p[11]; D.free[yr][m.id] = true; } else delete D.free[yr][m.id];
       touch(); closeModal(ov); render();
@@ -966,7 +1012,7 @@ function zipStore(files, mime) {
 }
 const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const colName = i => { let s = '', n = i + 1; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
-const XSTYLE = {hdr: 1, money: 2, moneyb: 3, bold: 4, date: 5, center: 6, free: 7, paid: 8, numb: 9};
+const XSTYLE = {hdr: 1, money: 2, moneyb: 3, bold: 4, date: 5, center: 6, free: 7, paid: 8, numb: 9, partial: 10, stopped: 11};
 function sheetXml(sh) {
   const data = sh.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((c, ci) => {
     const o = c !== null && typeof c === 'object' ? c : {v: c};
@@ -983,10 +1029,10 @@ function makeXlsx(sheets) {
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${NS}spreadsheetml/2006/main">
 <numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;₱&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="yyyy\\-mm\\-dd"/></numFmts>
 <fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>
-<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0E2459"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFCBEFE2"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF0C2"/><bgColor indexed="64"/></patternFill></fill></fills>
+<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0E2459"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFCBEFE2"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF0C2"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE9D6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3E8E6"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="10">
+<cellXfs count="12">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
@@ -997,6 +1043,8 @@ function makeXlsx(sheets) {
 <xf numFmtId="0" fontId="1" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf>
 <xf numFmtId="3" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf>
 <xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="3" fontId="1" fillId="5" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="6" borderId="0" xfId="0" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf>
 </cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const files = [
     {name: '[Content_Types].xml', text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`},
@@ -1019,16 +1067,17 @@ function exportMembership() {
       const cells = MONTHS.map((mn, i) => {
         const p = paidAmt(m.id, y, i); paid += p;
         if (i === 11 && isFree(m.id, y)) return {v: 'FREE', s: 'free'};
-        if (p) return {v: p, s: 'paid'};
-        if (billable(m, y, i) && isPast(y, i)) due += rate;
-        return null;
+        if (p) { if (isPast(y, i) && p < rate) due += rate - p; return {v: p, s: p < rate ? 'partial' : 'paid'}; }
+        if (billable(m, y, i)) { if (isPast(y, i)) due += rate; return null; }
+        const u = ymIndex(m.until);
+        return u != null && y * 12 + i > u ? {v: 'stopped', s: 'stopped'} : null;
       });
       const rc = memReceipts(y, m.id);
       rows.push([m.house, m.name, ...cells, {v: paid, s: 'money'}, {v: due, s: 'money'}, rc.length ? rc.map(a => a.name).join(', ') : '']);
     });
     const {coll, paid} = monthly(type, y);
     rows.push([{v: '', s: 'bold'}, {v: 'Collected', s: 'bold'}, ...paid.map(v => ({v, s: 'numb'})), {v: paid.reduce((s, v) => s + v, 0), s: 'moneyb'}]);
-    return {name: `${label} ${y}`, cols: [8, 28, ...Array(12).fill(7), 14, 14, 30], rows, freeze: {x: 2, y: 1}};
+    return {name: `${label} ${y}`, cols: [8, 28, ...Array(12).fill(8.5), 14, 14, 30], rows, freeze: {x: 2, y: 1}};
   });
   const sum = [['Month', 'Homeowners collectible', 'Homeowners collected', 'Tenants collectible', 'Tenants collected', 'Total collectible', 'Total collected'].map(H)];
   const o = monthly('owner', y), t = monthly('tenant', y);
@@ -1193,6 +1242,7 @@ async function loadCloud() {
   }
   D = ledger; D.minutes = mins; D.minutesUpdatedAt = '';
   collectKnown();
+  applyMigrations();
   setStatus('idle');
   if (SYNC.dirty.ledger || SYNC.dirty.minutes) scheduleSync();
   clearInterval(SYNC.poll); SYNC.poll = setInterval(pollOnce, POLL_MS);
@@ -1253,6 +1303,47 @@ async function pollOnce() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pollOnce(); });
 window.addEventListener('beforeunload', e => { if (CLOUD && (SYNC.busy || SYNC.dirty.ledger || SYNC.dirty.minutes)) { e.preventDefault(); e.returnValue = ''; } });
 
+/* ---------- payment amount menu (100, full, other, FREE, not paid) ---------- */
+function payMenu(id, mi) {
+  if (!isT()) return;
+  const m = D.members.find(x => x.id === id); if (!m) return;
+  const y = S.year, rate = D.rates[m.type], cur = paidAmt(id, y, mi), free = mi === 11 && isFree(id, y);
+  const now = free ? 'FREE (paid the whole year at once)' : cur ? `${fmt(cur)} of ${fmt(rate)}` : 'Not paid';
+  const ov = openModal(`<h2>${esc(m.name)}</h2>
+    <p style="margin:0 0 14px;color:var(--ink-soft)">${MONTHS_LONG[mi]} ${y}. Now: <b>${now}</b></p>
+    <div class="paygrid">
+      <button class="btn primary" data-pay="${rate}">Paid in full, ${fmt(rate)}</button>
+      ${rate !== 100 ? `<button class="btn" data-pay="100">Paid ${fmt(100)}</button>` : ''}
+      ${mi === 11 ? '<button class="btn" data-pay="free">FREE (paid the whole year at once)</button>' : ''}
+    </div>
+    <div class="field" style="margin-top:14px"><label for="payother">Other amount in pesos</label>
+      <div style="display:flex;gap:8px"><input id="payother" type="number" min="1" step="0.01" inputmode="decimal"><button class="btn" data-pay="other">Set amount</button></div></div>
+    <p class="err" id="payerr" role="alert"></p>
+    <div class="actions"><div class="left-grp"><button class="btn danger" data-pay="none">Mark as not paid</button></div><button class="btn" data-pay="cancel">Cancel</button></div>`,
+    {label: 'Payment for ' + m.name});
+  const apply = v => {
+    if (v === 'cancel') return closeModal(ov);
+    D.payments[y] = D.payments[y] || {}; const p = D.payments[y][id] = D.payments[y][id] || {};
+    D.free[y] = D.free[y] || {};
+    let msg;
+    if (v === 'none') { delete p[mi]; if (mi === 11) delete D.free[y][id]; msg = 'marked not paid'; }
+    else if (v === 'free') { delete p[11]; D.free[y][id] = true; msg = 'marked FREE'; }
+    else {
+      const amt = v === 'other' ? round2(parseFloat($('#payother', ov).value)) : Number(v);
+      if (!(amt > 0)) { $('#payerr', ov).textContent = 'Enter an amount greater than zero.'; return; }
+      p[mi] = amt; if (mi === 11) delete D.free[y][id]; msg = 'marked paid ' + fmt(amt);
+    }
+    touch(); closeModal(ov); render(); toast(`${MONTHS[mi]} ${y}: ${msg}`);
+    $('#live').textContent = `${m.name}, ${MONTHS_LONG[mi]} ${y}: ${msg}`;
+  };
+  ov.addEventListener('click', e => { const b = e.target.closest('[data-pay]'); if (b) apply(b.dataset.pay); });
+  $('#payother', ov).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply('other'); } });
+}
+app.addEventListener('contextmenu', e => {
+  const c = e.target.closest('[data-act=toggle]');
+  if (c && isT()) { e.preventDefault(); payMenu(c.dataset.id, +c.dataset.m); }
+});
+
 /* ---------- events ---------- */
 app.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
@@ -1280,16 +1371,11 @@ app.addEventListener('click', e => {
   if (!isT()) return;
   if (act === 'toggle') {
     const id = a.dataset.id, mi = +a.dataset.m, m = D.members.find(x => x.id === id);
+    if (paidAmt(id, S.year, mi) || (mi === 11 && isFree(id, S.year))) { payMenu(id, mi); return; }   // change or clear an existing entry
     D.payments[S.year] = D.payments[S.year] || {}; const p = D.payments[S.year][id] = D.payments[S.year][id] || {};
-    let msg;
-    if (mi === 11) {
-      D.free[S.year] = D.free[S.year] || {};
-      if (D.free[S.year][id]) { delete D.free[S.year][id]; msg = 'marked unpaid'; }
-      else if (p[11]) { delete p[11]; D.free[S.year][id] = true; msg = 'marked FREE'; }
-      else { p[11] = D.rates[m.type]; msg = 'marked paid'; }
-    } else if (p[mi]) { delete p[mi]; msg = 'marked unpaid'; } else { p[mi] = D.rates[m.type]; msg = 'marked paid'; }
+    p[mi] = D.rates[m.type];
     touch(); render();
-    $('#live').textContent = `${m.name}, ${MONTHS_LONG[mi]} ${S.year}: ${msg}`;
+    $('#live').textContent = `${m.name}, ${MONTHS_LONG[mi]} ${S.year}: marked paid`;
   }
   else if (act === 'editmember') memberForm(a.dataset.id);
   else if (act === 'addmember') memberForm();
@@ -1309,7 +1395,7 @@ app.addEventListener('submit', async e => {
   const role = $('#role').value, pw = $('#pw').value, btn = $('#login button[type=submit]'), err = $('#err');
   if (!CLOUD) {
     if (role !== 'guest' && pw !== PASSWORDS[role]) { err.textContent = 'Incorrect password. Try again.'; $('#pw').select(); return; }
-    S.role = role; chooseData(); location.hash = '#/'; render(); return;
+    S.role = role; chooseData(); applyMigrations(); location.hash = '#/'; render(); return;
   }
   btn.disabled = true; btn.textContent = 'Signing in…'; err.textContent = '';
   try {
