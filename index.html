@@ -153,7 +153,8 @@ tr.stopped td.sticky1,tr.stopped td.sticky2{color:#6F7C78}
 .stoptag.starttag{background:var(--teal-bg);color:var(--teal-ink)}
 .paygrid{display:grid;gap:10px}
 .attbtns{display:flex;gap:8px;flex-wrap:wrap}
-.sumtable{min-width:760px}
+.sumtable{min-width:900px}
+.rdsub{font-size:.85rem;color:var(--ink-soft);margin-top:2px}
 .sumtable th,.sumtable td{padding:9px 10px}
 .sumtable thead th.right,.sumtable td.right{text-align:right}
 .sumtable .sticky1{min-width:120px;font-weight:600}
@@ -198,7 +199,7 @@ td.past{color:var(--red);font-weight:700}
 .pos{color:var(--teal)}
 .neg{color:var(--red)}
 .hbars{display:flex;flex-direction:column;gap:14px;margin-top:6px}
-.hbar{display:grid;grid-template-columns:110px 1fr 150px;gap:12px;align-items:center}
+.hbar{display:grid;grid-template-columns:150px 1fr 150px;gap:12px;align-items:center}
 .hbar .nm{font-weight:600}
 .hbar .track{height:30px;background:var(--line-soft);border-radius:6px;overflow:hidden}
 .hbar .fill{height:100%;background:var(--c);border-radius:6px;min-width:3px}
@@ -215,6 +216,14 @@ td.past{color:var(--red);font-weight:700}
 .mdate b{display:block;font-family:var(--display);font-size:2.3rem;font-weight:800;line-height:1}
 .mdate span{font-size:.9rem;color:var(--ink-soft)}
 .mbody p{margin:0 0 8px;color:var(--ink)}
+.mthumbs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 8px}
+.mthumb{width:132px;height:99px;border-radius:8px;overflow:hidden;background:#E3EFEA;flex:none;display:block}
+.mthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.mthumb.more,.mthumb.none{display:flex;align-items:center;justify-content:center}
+.mthumb.more{background:var(--ink);color:#fff;font-family:var(--display);font-weight:800;font-size:1.4rem}
+.mthumb.none{color:var(--ink-soft)}
+.mthumb.none svg{width:30px;height:30px}
+.photos.big{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
 .mmeta{display:flex;gap:14px;flex-wrap:wrap;font-size:.88rem;color:var(--ink-soft);font-weight:600}
 .minutes-text{white-space:pre-wrap;line-height:1.65;font-size:1.02rem;margin:0 0 18px;max-width:72ch}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:16px}
@@ -245,6 +254,7 @@ td.past{color:var(--red);font-weight:700}
   .homebar{left:24px;justify-content:flex-end}
 }
 @media (max-width:560px){
+  .mthumb{width:calc(50% - 4px);height:auto;aspect-ratio:4/3}
   .tiles{grid-template-columns:1fr}
   .tile{min-height:0}
   .row2{grid-template-columns:1fr}
@@ -287,10 +297,13 @@ const CATS = [
   {id:'Helps',     color:'#D99A00'},
   {id:'Utilities', color:'#0B7A75'},
   {id:'Projects',  color:'#B80F2A'},
+  {id:'CCTV Meralco Bill', color:'#6B4AA8'},
   {id:'Others',    color:'#6F7FA3'}
 ];
 const catColor = id => (CATS.find(c => c.id === id) || {}).color || '#6F7FA3';
 const MAX_PHOTOS = 8;
+const CCTV = 'CCTV Meralco Bill';
+const numFmt = n => Number(n).toLocaleString('en-PH', {maximumFractionDigits: 2});
 const MAX_ATT = 8;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const NOW = new Date();
@@ -438,12 +451,12 @@ const MIGRATIONS = [{
 }, {
   id: '2026-12-tenant-start-dates',
   run() {
-    const setStart = (namePrefix, from) => {
-      const m = D.members.find(x => x.type === 'tenant' && x.name.trim().toLowerCase().startsWith(namePrefix));
+    const setStart = (namePrefixes, from) => {
+      const m = D.members.find(x => x.type === 'tenant' && [].concat(namePrefixes).some(pf => x.name.trim().toLowerCase().startsWith(pf)));
       if (m && !m.from) m.from = from;
     };
     setStart('roland de chavez', '2026-05');          // just started May 2026
-    setStart('zechariah edward dizon', '2026-10');    // just started October 2026
+    setStart(['zechariah edward dizon', 'edward "dos"'], '2026-10');    // just started October 2026
   }
 }, {
   id: '2026-12-other-income',
@@ -453,6 +466,14 @@ const MIGRATIONS = [{
     add('2026-01', 'Turnover money from 2025', 28046);
     add(todayISO().slice(0, 7), 'Late payment of Jorell for 2024 and 2025', 4800);
     add('2026-06', 'Lyn Lopes gave', 2000);
+  }
+}, {
+  id: '2026-12-exempt-and-rename',
+  run() {
+    const jac = D.members.find(x => x.type === 'owner' && x.name.trim().toLowerCase() === 'jacques brown santos');
+    if (jac && exemptReason(jac, 2026) === null) jac.exempt = Object.assign({}, jac.exempt, {2026: 'Hosts the CCTV'});   // excused for 2026
+    const dos = D.members.find(x => x.type === 'tenant' && x.name.trim().toLowerCase().startsWith('zechariah edward dizon'));
+    if (dos) dos.name = 'Edward "Dos"';
   }
 }];
 function applyMigrations() {
@@ -467,7 +488,9 @@ const minutesPending = () => canEditMinutes() && !!D.minutesUpdatedAt && (!PUBM 
 const unpublished = () => ledgerPending() || minutesPending();
 
 /* ---------- calculations ---------- */
+const exemptReason = (m, y) => (m.exempt && Object.prototype.hasOwnProperty.call(m.exempt, y)) ? (m.exempt[y] || '') : null;
 const billable = (m, y, mi) => {
+  if (exemptReason(m, y) !== null) return false;                       // excused from dues for the whole year
   const k = y * 12 + mi, a = ymIndex(m.from), b = ymIndex(m.until);
   return !(a != null && k < a) && !(b != null && k > b);
 };
@@ -733,16 +756,17 @@ function viewMembership() {
   const rows = list.map(m => {
     let pastDue = 0, paidYear = 0;
     const stopYM = m.until ? ymIndex(m.until) + 1 : null;
-    const stopped = stopYM != null && Math.floor(stopYM / 12) <= y;
-    const stopTag = !stopped ? '' : (Math.floor(stopYM / 12) === y ? 'stopped ' + MONTHS[stopYM % 12] : 'stopped');
+    const exR = exemptReason(m, y), stopped = (stopYM != null && Math.floor(stopYM / 12) <= y) || exR !== null;
+    const stopTag = !(stopYM != null && Math.floor(stopYM / 12) <= y) ? '' : (Math.floor(stopYM / 12) === y ? 'stopped ' + MONTHS[stopYM % 12] : 'stopped');
     const startYM = m.from ? ymIndex(m.from) : null;
     const startTag = startYM == null ? '' : (Math.floor(startYM / 12) === y && startYM % 12 > 0 ? 'started ' + MONTHS[startYM % 12] : (Math.floor(startYM / 12) > y ? 'starts ' + MONTHS[startYM % 12] + ' ' + Math.floor(startYM / 12) : ''));
     const cells = MONTHS.map((mn, i) => {
       const p = paidAmt(m.id, y, i); paidYear += p;
       const free = i === 11 && isFree(m.id, y);
       if (!free && !billable(m, y, i) && !p) {
-        const a0 = ymIndex(m.from), notYet = a0 != null && y * 12 + i < a0;
-        return `<td><span class="cell stopped" role="img" aria-label="${mn}, ${notYet ? 'not started yet' : 'stopped, moved out'}" title="${notYet ? 'Not started yet' : 'Stopped (moved out)'}">–</span></td>`;
+        const a0 = ymIndex(m.from), notYet = a0 != null && y * 12 + i < a0, exR = exemptReason(m, y);
+        const why = exR !== null ? 'Exempt in ' + y + (exR ? ': ' + exR : '') : notYet ? 'Not started yet' : 'Stopped (moved out)';
+        return `<td><span class="cell stopped" role="img" aria-label="${esc(mn + ', ' + why.toLowerCase())}" title="${esc(why)}">–</span></td>`;
       }
       const past = isPast(y, i);
       if (!free && past && p < rate) pastDue += rate - p;
@@ -758,7 +782,7 @@ function viewMembership() {
     }).join('');
     const rc = memReceipts(y, m.id).length;
     const att = (isT() || rc) ? `<button class="btn small iconbtn" data-act="mematt" data-id="${m.id}" aria-label="Receipts for ${esc(m.name)}, ${rc} attached" title="Receipts">${ICON.clip}${rc ? `<span class="cnt">${rc}</span>` : ''}</button>` : '';
-    return `<tr class="${stopped ? 'stopped' : ''}"><td class="sticky1">${esc(m.house)}</td><td class="sticky2">${esc(m.name)}${startTag ? `<span class="stoptag starttag">${startTag}</span>` : ''}${stopped ? `<span class="stoptag">${stopTag}</span>` : ''}</td>${cells}
+    return `<tr class="${stopped ? 'stopped' : ''}"><td class="sticky1">${esc(m.house)}</td><td class="sticky2">${esc(m.name)}${startTag ? `<span class="stoptag starttag">${startTag}</span>` : ''}${stopTag ? `<span class="stoptag">${stopTag}</span>` : ''}${exR !== null ? `<span class="stoptag" title="${esc('Exempt in ' + y + (exR ? ': ' + exR : ''))}">exempt</span>` : ''}</td>${cells}
       <td class="num"><b>${paidYear ? fmt(paidYear) : '–'}</b></td><td class="num ${pastDue ? 'past' : ''}">${pastDue ? fmt(pastDue) : '–'}</td>
       <td><div class="actcell">${att}${isT() ? `<button class="btn small iconbtn" data-act="editmember" data-id="${m.id}" aria-label="Edit ${esc(m.name)}" title="Edit">${ICON.edit}</button>` : ''}</div></td></tr>`;
   }).join('');
@@ -776,7 +800,7 @@ function viewMembership() {
       <thead><tr><th class="sticky1">House</th><th class="sticky2">${label}</th>${MONTHS.map(m => `<th>${m}</th>`).join('')}<th>Paid</th><th>Past due</th><th><span class="sr">Receipts and actions</span></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="17" class="empty"><b>No ${label.toLowerCase()} yet</b>${isT() ? 'Use the Add button to enter the first one.' : 'The treasurer has not added any.'}</td></tr>`}</tbody>
       <tfoot><tr><td class="sticky1"></td><td class="sticky2">Collected</td>${paid.map(v => `<td class="num">${v ? short(v) : '–'}</td>`).join('')}<td class="num">${fmt(tp)}</td><td></td><td></td></tr></tfoot></table></div>
-      <div class="keyline"><span><i style="background:var(--teal-bg);border:1.5px solid #86CDB6"></i>Paid, amount shown</span><span><i style="background:#FFE9D6;border:1.5px solid #F0A868"></i>Paid part of the month</span><span><i style="background:#FFF3C4;border:1.5px solid #E3C25A"></i>FREE December (paid the whole year at once)</span><span><i style="background:#E3E8E6;border:1.5px solid #CBD3D0"></i>Not billed (not started yet, or moved out)</span><span><i style="background:#FFF0F0;border:1.5px solid #F2C4C4"></i>Not paid for a past month</span><span><i style="border:1.5px dashed #BBD3CB"></i>Not paid yet</span>${isT() ? '<span class="no-print">Click a month to mark it paid. Click a paid month, or right-click, to enter 100, another amount, FREE for December, or clear it.</span>' : ''}</div>
+      <div class="keyline"><span><i style="background:var(--teal-bg);border:1.5px solid #86CDB6"></i>Paid, amount shown</span><span><i style="background:#FFE9D6;border:1.5px solid #F0A868"></i>Paid part of the month</span><span><i style="background:#FFF3C4;border:1.5px solid #E3C25A"></i>FREE December (paid the whole year at once)</span><span><i style="background:#E3E8E6;border:1.5px solid #CBD3D0"></i>Not billed (not started yet, moved out, or exempt)</span><span><i style="background:#FFF0F0;border:1.5px solid #F2C4C4"></i>Not paid for a past month</span><span><i style="border:1.5px dashed #BBD3CB"></i>Not paid yet</span>${isT() ? '<span class="no-print">Click a month to mark it paid. Click a paid month, or right-click, to enter 100, another amount, FREE for December, or clear it.</span>' : ''}</div>
     </section></main>`;
 }
 
@@ -825,17 +849,22 @@ function viewExpenses() {
   const yearItems = D.expenses.filter(e => e.date.startsWith(String(y)));
   const items = yearItems.filter(e => S.cat === 'all' || e.category === S.cat).sort((a, b) => b.date.localeCompare(a.date));
   const total = round2(items.reduce((s, e) => s + e.amount, 0));
+  const cctv = S.cat === CCTV;
+  const used = e => (typeof e.prev === 'number' && typeof e.curr === 'number') ? round2(e.curr - e.prev) : null;
+  const usedTotal = round2(items.reduce((s, e) => s + (used(e) || 0), 0));
   return `${expenseChrome(y)}
     <div class="tablewrap"><table>
-      <thead><tr><th class="left">Date</th><th class="left">Category</th><th class="left">Description</th><th class="right">Amount</th><th>Receipts</th>${isT() ? '<th></th>' : ''}</tr></thead>
+      <thead><tr><th class="left">Date</th>${cctv ? '' : '<th class="left">Category</th>'}<th class="left">Description</th>${cctv ? '<th class="right">Previous reading</th><th class="right">Current reading</th><th class="right">Used (kWh)</th>' : ''}<th class="right">Amount</th><th>Receipts</th>${isT() ? '<th></th>' : ''}</tr></thead>
       <tbody>${items.length ? items.map(e => {
-        const rc = (e.attachments || []).length;
-        return `<tr><td class="left">${fmtDate(e.date)}</td><td class="left"><span class="catdot" style="--c:${catColor(e.category)}"></span>${esc(e.category)}</td>
-        <td class="left" style="white-space:normal;min-width:200px">${esc(e.desc)}</td><td class="right num"><b>${fmt(e.amount)}</b></td>
+        const rc = (e.attachments || []).length, u = used(e);
+        return `<tr><td class="left">${fmtDate(e.date)}</td>${cctv ? '' : `<td class="left"><span class="catdot" style="--c:${catColor(e.category)}"></span>${esc(e.category)}</td>`}
+        <td class="left" style="white-space:normal;min-width:200px">${esc(e.desc)}${!cctv && u !== null ? `<div class="rdsub">Meter ${numFmt(e.prev)} to ${numFmt(e.curr)}, ${numFmt(u)} kWh</div>` : ''}</td>
+        ${cctv ? `<td class="right num">${typeof e.prev === 'number' ? numFmt(e.prev) : '–'}</td><td class="right num">${typeof e.curr === 'number' ? numFmt(e.curr) : '–'}</td><td class="right num"><b>${u !== null ? numFmt(u) : '–'}</b></td>` : ''}
+        <td class="right num"><b>${fmt(e.amount)}</b></td>
         <td>${(isT() || rc) ? `<button class="btn small iconbtn" data-act="expatt" data-id="${e.id}" aria-label="Receipts for ${esc(e.desc)}, ${rc} attached" title="Receipts and invoices">${ICON.clip}${rc ? `<span class="cnt">${rc}</span>` : ''}</button>` : '–'}</td>
         ${isT() ? `<td><button class="btn small" data-act="editexpense" data-id="${e.id}" aria-label="Edit expense ${esc(e.desc)}">${ICON.edit}Edit</button></td>` : ''}</tr>`; }).join('')
-        : `<tr><td colspan="6" class="empty"><b>No expenses recorded${S.cat === 'all' ? '' : ' under ' + S.cat} for ${y}</b>${isT() ? 'Use Add expense to record one.' : 'Check back after the treasurer posts entries.'}</td></tr>`}</tbody>
-      ${items.length ? `<tfoot><tr><td colspan="3" class="left">Total${S.cat === 'all' ? '' : ', ' + S.cat}</td><td class="right num">${fmt(total)}</td><td></td>${isT() ? '<td></td>' : ''}</tr></tfoot>` : ''}
+        : `<tr><td colspan="9" class="empty"><b>No expenses recorded${S.cat === 'all' ? '' : ' under ' + S.cat} for ${y}</b>${isT() ? 'Use Add expense to record one.' : 'Check back after the treasurer posts entries.'}</td></tr>`}</tbody>
+      ${items.length ? `<tfoot><tr><td colspan="${cctv ? 2 : 3}" class="left">Total${S.cat === 'all' ? '' : ', ' + S.cat}</td>${cctv ? `<td></td><td></td><td class="right num">${numFmt(usedTotal)}</td>` : ''}<td class="right num">${fmt(total)}</td><td></td>${isT() ? '<td></td>' : ''}</tr></tfoot>` : ''}
     </table></div></main>`;
 }
 
@@ -873,6 +902,7 @@ function viewMinutes() {
       const d = parseDate(m.date), ph = (m.photos || []).length;
       return `<button class="mitem" data-act="openminutes" data-id="${m.id}"><div class="mdate"><b>${d.getDate()}</b><span>${d.toLocaleDateString('en-PH', {month:'short', year:'numeric'})}</span></div>
         <div class="mbody"><p>${esc((m.text || '').replace(/\s+/g, ' ').slice(0, 220)) || '<i>No written notes, see attachments.</i>'}${(m.text || '').length > 220 ? '…' : ''}</p>
+        ${ph ? `<div class="mthumbs">${(m.photos || []).slice(0, 4).map((p, i) => { const src = (m.thumbs && m.thumbs[i]) || (typeof p === 'string' ? p : ''); return src ? `<span class="mthumb"><img src="${src}" alt="Photo ${i + 1} from the ${esc(fmtDate(m.date))} meeting" loading="lazy"></span>` : `<span class="mthumb none" aria-hidden="true">${ICON.camera}</span>`; }).join('')}${ph > 4 ? `<span class="mthumb more" aria-label="${ph - 4} more photos">+${ph - 4}</span>` : ''}</div>` : ''}
         <div class="mmeta">${ph ? `<span>${ph} photo${ph > 1 ? 's' : ''}</span>` : ''}${m.file ? `<span>File: ${esc(m.file.name)}</span>` : ''}</div></div></button>`;
     }).join('') : `<div class="panel empty"><b>No minutes yet</b>${canEditMinutes() ? 'Use New minutes to add the first meeting.' : 'The secretary has not posted any minutes.'}</div>`}</div></main>`;
 }
@@ -905,6 +935,9 @@ function memberForm(id) {
       <div class="field"><label for="mn">Full name</label><input id="mn" type="text" value="${esc(m ? m.name : '')}" autocomplete="off"></div></div>
       <div class="row2"><div class="field"><label for="mfrom">Billing starts (optional)</label><input id="mfrom" type="month" value="${esc(m && m.from || '')}"><span class="hint">Leave empty to bill from January.</span></div>
       <div class="field"><label for="muntil">Billing ends (optional)</label><input id="muntil" type="month" value="${esc(m && m.until || '')}"><span class="hint">Set this when someone moves out, to keep their history.</span></div></div>
+      <div class="field"><label style="display:flex;gap:10px;align-items:center;font-weight:600"><input type="checkbox" id="mex" ${m && exemptReason(m, S.year) !== null ? 'checked' : ''} style="width:20px;height:20px;min-height:0"> Exempt from dues in ${S.year}</label>
+        <input id="mexr" type="text" placeholder="Reason, e.g. hosts the CCTV" value="${esc(m && exemptReason(m, S.year) || '')}" ${m && exemptReason(m, S.year) !== null ? '' : 'hidden'}>
+        <span class="hint">An exempt member is not billed for any month of ${S.year}. It shows gray.</span></div>
       ${m ? `<p class="hint" style="margin:0 0 6px"><b>Paid whole year</b> marks January to November as paid and makes December FREE, for ${S.year}.</p>` : ''}
       <p class="err" id="merr" role="alert"></p>
       <div class="actions">
@@ -912,12 +945,18 @@ function memberForm(id) {
         <button type="button" class="btn" data-do="cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
     </form>`, {label: 'Member details'});
   const f = $('#mf', ov);
+  $('#mex', ov).onchange = e => { $('#mexr', ov).hidden = !e.target.checked; if (e.target.checked) $('#mexr', ov).focus(); };
   f.onsubmit = e => {
     e.preventDefault();
     const house = $('#mh', ov).value.trim(), name = $('#mn', ov).value.trim(), from = $('#mfrom', ov).value, until = $('#muntil', ov).value;
     if (!house || !name) { $('#merr', ov).textContent = 'Enter the house number and the full name.'; return; }
     if (from && until && from > until) { $('#merr', ov).textContent = 'Billing cannot end before it starts.'; return; }
-    if (m) Object.assign(m, {house, name, from, until}); else D.members.push({id: uid(), type, house, name, from, until});
+    const target = m || {id: uid(), type, house, name, from, until};
+    Object.assign(target, {house, name, from, until});
+    const ex = Object.assign({}, target.exempt || {});
+    if ($('#mex', ov).checked) ex[S.year] = $('#mexr', ov).value.trim(); else delete ex[S.year];
+    if (Object.keys(ex).length) target.exempt = ex; else delete target.exempt;
+    if (!m) D.members.push(target);
     touch(); closeModal(ov); render(); toast('Saved');
   };
   ov.addEventListener('click', async e => {
@@ -957,24 +996,49 @@ async function expenseForm(id) {
   if (x && !(await withBlobs(() => hydrateAtts(x.attachments)))) return;
   const dflt = S.year === CUR_Y ? todayISO() : S.year + '-01-01';
   const att = x ? clone(x.attachments || []) : [];
+  const preCat = x ? x.category : (CATS.some(c => c.id === S.cat) ? S.cat : CATS[0].id);
   const ov = openModal(`<h2>${x ? 'Edit expense' : 'Add expense'}</h2>
     <form id="ef" novalidate>
       <div class="row2"><div class="field"><label for="ed">Date</label><input id="ed" type="date" value="${x ? x.date : dflt}"></div>
-      <div class="field"><label for="ec">Category</label><select id="ec">${CATS.map(c => `<option ${x && x.category === c.id ? 'selected' : ''}>${c.id}</option>`).join('')}</select></div></div>
+      <div class="field"><label for="ec">Category</label><select id="ec">${CATS.map(c => `<option ${preCat === c.id ? 'selected' : ''}>${c.id}</option>`).join('')}</select></div></div>
       <div class="field"><label for="ex">Description</label><input id="ex" type="text" value="${esc(x ? x.desc : '')}" placeholder="e.g. Guard salary, 1st half of November" autocomplete="off"></div>
+      <div id="cctvrow" ${preCat === CCTV ? '' : 'hidden'}>
+        <div class="row2"><div class="field"><label for="ep">Previous reading</label><input id="ep" type="number" min="0" step="any" inputmode="decimal" value="${x && typeof x.prev === 'number' ? x.prev : ''}"></div>
+        <div class="field"><label for="ecr">Current reading</label><input id="ecr" type="number" min="0" step="any" inputmode="decimal" value="${x && typeof x.curr === 'number' ? x.curr : ''}"></div></div>
+        <p class="hint" id="eused" style="margin:-6px 0 12px"></p></div>
       <div class="field"><label for="ea">Amount in pesos</label><input id="ea" type="number" min="0.01" step="0.01" inputmode="decimal" value="${x ? x.amount : ''}"></div>
       <div class="field"><span class="lbl">Receipt or invoice (optional)</span><div id="eatt"></div></div>
       <p class="err" id="eerr" role="alert"></p>
       <div class="actions">${x ? '<div class="left-grp"><button type="button" class="btn danger" data-do="del">Delete</button></div>' : ''}<button type="button" class="btn" data-do="cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
     </form>`, {wide: true, label: 'Expense'});
   mountAttachments($('#eatt', ov), att, {editable: true});
+  const showUsed = () => {
+    const pv = parseFloat($('#ep', ov).value), cv = parseFloat($('#ecr', ov).value);
+    $('#eused', ov).textContent = isNaN(pv) || isNaN(cv) ? 'Enter both meter readings to see the kWh used.' : cv < pv ? 'The current reading is lower than the previous reading.' : `Used: ${numFmt(round2(cv - pv))} kWh`;
+  };
+  const lastReading = () => D.expenses.filter(e => e.category === CCTV && typeof e.curr === 'number' && (!x || e.id !== x.id)).sort((a, b) => b.date.localeCompare(a.date))[0];
+  $('#ec', ov).onchange = e => {
+    const on = e.target.value === CCTV; $('#cctvrow', ov).hidden = !on;
+    if (on && !$('#ep', ov).value && lastReading()) $('#ep', ov).value = lastReading().curr;   // last bill's current reading becomes this bill's previous reading
+    if (on) showUsed();
+  };
+  $('#ep', ov).oninput = $('#ecr', ov).oninput = showUsed;
+  if (preCat === CCTV) { if (!x && lastReading()) $('#ep', ov).value = lastReading().curr; showUsed(); }
   $('#ef', ov).onsubmit = e => {
     e.preventDefault();
     const date = $('#ed', ov).value, category = $('#ec', ov).value, desc = $('#ex', ov).value.trim(), amount = round2(parseFloat($('#ea', ov).value));
     if (!date) return void ($('#eerr', ov).textContent = 'Pick the date of the expense.');
     if (!desc) return void ($('#eerr', ov).textContent = 'Describe what the money was for.');
+    let extra = {prev: undefined, curr: undefined};
+    if (category === CCTV) {
+      const pv = parseFloat($('#ep', ov).value), cv = parseFloat($('#ecr', ov).value);
+      if (isNaN(pv) || isNaN(cv)) return void ($('#eerr', ov).textContent = 'Enter the previous and the current meter reading.');
+      if (cv < pv) return void ($('#eerr', ov).textContent = 'The current reading cannot be lower than the previous reading.');
+      extra = {prev: pv, curr: cv};
+    }
     if (!(amount > 0)) return void ($('#eerr', ov).textContent = 'Enter an amount greater than zero.');
-    if (x) Object.assign(x, {date, category, desc, amount, attachments: att}); else D.expenses.push({id: uid(), date, category, desc, amount, attachments: att});
+    if (x) { Object.assign(x, {date, category, desc, amount, attachments: att}, extra); if (extra.prev === undefined) { delete x.prev; delete x.curr; } }
+    else D.expenses.push(Object.assign({id: uid(), date, category, desc, amount, attachments: att}, extra.prev === undefined ? {} : extra));
     S.year = +date.slice(0, 4);
     touch(); closeModal(ov); render(); toast('Saved');
   };
@@ -990,6 +1054,18 @@ async function expenseForm(id) {
 /* ---------- forms: minutes ---------- */
 function readAsDataURL(file) { return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error); fr.readAsDataURL(file); }); }
 function readAsText(file) { return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error); fr.readAsText(file); }); }
+async function makeThumb(dataUrl, max = 360, q = 0.62) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+      res(c.toDataURL('image/jpeg', q));
+    };
+    img.onerror = () => res('');
+    img.src = dataUrl;
+  });
+}
 async function shrinkImage(file, max = 1100, q = 0.68) {
   const src = await readAsDataURL(file);
   return new Promise((res, rej) => {
@@ -1019,7 +1095,9 @@ async function minutesForm(id) {
   if (!canEditMinutes()) return;
   const x = id ? D.minutes.find(m => m.id === id) : null;
   if (x && !(await withBlobs(() => hydrateMinute(x)))) return;
-  const draft = x ? clone(x) : {id: uid(), date: todayISO(), text: '', photos: [], file: null};
+  const draft = x ? clone(x) : {id: uid(), date: todayISO(), text: '', photos: [], thumbs: [], file: null};
+  draft.thumbs = draft.thumbs || [];
+  for (let i = 0; i < draft.photos.length; i++) if (!draft.thumbs[i]) draft.thumbs[i] = await makeThumb(draft.photos[i]);   // small previews for the list
   const ov = openModal(`<h2>${x ? 'Edit minutes' : 'New minutes'}</h2>
     <form id="mm" novalidate>
       <div class="field"><label for="md">Meeting date</label><input id="md" type="date" value="${draft.date}" style="max-width:220px"></div>
@@ -1048,7 +1126,7 @@ async function minutesForm(id) {
     const files = [...e.target.files]; e.target.value = '';
     for (const f of files) {
       if (draft.photos.length >= MAX_PHOTOS) { $('#mmerr', ov).textContent = `Only ${MAX_PHOTOS} photos fit in one meeting record.`; break; }
-      try { draft.photos.push(await shrinkImage(f)); } catch (er) { $('#mmerr', ov).textContent = `${f.name} is not a picture the browser can open.`; }
+      try { const full = await shrinkImage(f); draft.photos.push(full); draft.thumbs.push(await makeThumb(full)); } catch (er) { $('#mmerr', ov).textContent = `${f.name} is not a picture the browser can open.`; }
     }
     paint();
   };
@@ -1068,7 +1146,7 @@ async function minutesForm(id) {
   };
   ov.addEventListener('click', async e => {
     const rm = e.target.closest('[data-rmphoto]');
-    if (rm) { draft.photos.splice(+rm.dataset.rmphoto, 1); paint(); return; }
+    if (rm) { draft.photos.splice(+rm.dataset.rmphoto, 1); draft.thumbs.splice(+rm.dataset.rmphoto, 1); paint(); return; }
     const a = e.target.closest('[data-do]'); if (!a) return;
     const act = a.dataset.do;
     if (act === 'cancel') closeModal(ov);
@@ -1087,7 +1165,7 @@ async function openMinutes(id) {
   if (!(await withBlobs(() => hydrateMinute(m)))) return;
   const ov = openModal(`<h2>${fmtDateLong(m.date)}</h2>
     ${m.text ? `<div class="minutes-text">${esc(m.text)}</div>` : ''}
-    ${(m.photos || []).length ? `<div class="photos">${m.photos.map((p, i) => `<button class="ph" data-photo="${i}" aria-label="Enlarge photo ${i + 1}"><img src="${p}" alt="Meeting photo ${i + 1}"></button>`).join('')}</div>` : ''}
+    ${(m.photos || []).length ? `<div class="photos big">${m.photos.map((p, i) => `<button class="ph" data-photo="${i}" aria-label="Enlarge photo ${i + 1}"><img src="${p}" alt="Meeting photo ${i + 1}"></button>`).join('')}</div>` : ''}
     ${m.file ? `<div class="filechip"><span>${esc(m.file.name)} (${fmtBytes(m.file.size)})</span><button class="btn small" data-do="dl">Download</button></div>` : ''}
     <div class="actions">${canEditMinutes() ? '<div class="left-grp"><button class="btn" data-do="edit">Edit</button></div>' : ''}<button class="btn primary" data-do="close">Close</button></div>`, {wide: true, label: 'Minutes of the meeting'});
   ov.addEventListener('click', e => {
@@ -1224,7 +1302,7 @@ function exportMembership() {
         if (p) { if (isPast(y, i) && p < rate) due += rate - p; return {v: p, s: p < rate ? 'partial' : 'paid'}; }
         if (billable(m, y, i)) { if (isPast(y, i)) due += rate; return null; }
         const a0 = ymIndex(m.from);
-        return {v: a0 != null && y * 12 + i < a0 ? 'not yet' : 'stopped', s: 'stopped'};
+        return {v: exemptReason(m, y) !== null ? 'exempt' : a0 != null && y * 12 + i < a0 ? 'not yet' : 'stopped', s: 'stopped'};
       });
       const rc = memReceipts(y, m.id);
       rows.push([m.house, m.name, ...cells, {v: paid, s: 'money'}, {v: due, s: 'money'}, rc.length ? rc.map(a => a.name).join(', ') : '']);
@@ -1251,16 +1329,22 @@ function exportExpenses() {
   const y = S.year, H = t => ({v: t, s: 'hdr'});
   const items = D.expenses.filter(e => e.date.startsWith(String(y))).sort((a, b) => a.date.localeCompare(b.date));
   const serial = iso => { const [yy, mm, dd] = iso.split('-').map(Number); return Math.round((Date.UTC(yy, mm - 1, dd) - Date.UTC(1899, 11, 30)) / 86400000); };
-  const rows = [['Date', 'Category', 'Description', 'Amount', 'Receipts attached'].map(H)];
-  items.forEach(e => rows.push([{v: serial(e.date), s: 'date'}, e.category, e.desc, {v: e.amount, s: 'money'}, (e.attachments || []).map(a => a.name).join(', ')]));
-  rows.push([{v: '', s: 'bold'}, {v: '', s: 'bold'}, {v: 'Total', s: 'bold'}, {v: round2(items.reduce((s, e) => s + e.amount, 0)), s: 'moneyb'}]);
+  const has = e => typeof e.prev === 'number' && typeof e.curr === 'number';
+  const rows = [['Date', 'Category', 'Description', 'Previous reading', 'Current reading', 'Used (kWh)', 'Amount', 'Receipts attached'].map(H)];
+  items.forEach(e => rows.push([{v: serial(e.date), s: 'date'}, e.category, e.desc, has(e) ? e.prev : null, has(e) ? e.curr : null, has(e) ? round2(e.curr - e.prev) : null, {v: e.amount, s: 'money'}, (e.attachments || []).map(a => a.name).join(', ')]));
+  rows.push([{v: '', s: 'bold'}, {v: '', s: 'bold'}, {v: 'Total', s: 'bold'}, null, null, null, {v: round2(items.reduce((s, e) => s + e.amount, 0)), s: 'moneyb'}]);
+  const cc = items.filter(e => e.category === CCTV);
+  const cctvRows = [['Date', 'Description', 'Previous reading', 'Current reading', 'Used (kWh)', 'Amount', 'Receipts attached'].map(H),
+    ...cc.map(e => [{v: serial(e.date), s: 'date'}, e.desc, has(e) ? e.prev : null, has(e) ? e.curr : null, has(e) ? round2(e.curr - e.prev) : null, {v: e.amount, s: 'money'}, (e.attachments || []).map(a => a.name).join(', ')]),
+    [{v: '', s: 'bold'}, {v: 'Total', s: 'bold'}, null, null, {v: round2(cc.reduce((s, e) => s + (has(e) ? e.curr - e.prev : 0), 0)), s: 'bold'}, {v: round2(cc.reduce((s, e) => s + e.amount, 0)), s: 'moneyb'}]];
   const cat = [['Category', 'Total'].map(H), ...CATS.map(c => [c.id, {v: expenseTotal(y, c.id), s: 'money'}]), [{v: 'Total', s: 'bold'}, {v: expenseTotal(y), s: 'moneyb'}]];
   const em = expensesByMonth(y);
   const byMonth = [['Month', ...CATS.map(c => c.id), 'Total'].map(H),
     ...em.rows.map(r => [r.name, ...CATS.map(c => r.cats[c.id] ? {v: r.cats[c.id], s: 'money'} : null), r.total ? {v: r.total, s: 'moneyb'} : null]),
     [{v: 'Total ' + y, s: 'bold'}, ...CATS.map(c => ({v: em.catTotals[c.id], s: 'moneyb'})), {v: em.grand, s: 'moneyb'}]];
   downloadFile(`GPHA_Expenses_${y}.xlsx`, makeXlsx([
-    {name: `Expenses ${y}`, cols: [13, 14, 44, 16, 36], rows, freeze: {y: 1}},
+    {name: `Expenses ${y}`, cols: [13, 20, 44, 17, 17, 12, 16, 36], rows, freeze: {y: 1}},
+    {name: `CCTV Meralco ${y}`, cols: [13, 44, 17, 17, 12, 16, 36], rows: cctvRows, freeze: {y: 1}},
     {name: `By month ${y}`, cols: [14, ...CATS.map(() => 14), 16], rows: byMonth, freeze: {x: 1, y: 1}},
     {name: `By category ${y}`, cols: [18, 16], rows: cat, freeze: {y: 1}}
   ]));
