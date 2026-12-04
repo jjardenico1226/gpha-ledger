@@ -152,6 +152,15 @@ tr.stopped td.sticky1,tr.stopped td.sticky2{color:#6F7C78}
 .stoptag{display:inline-block;margin-left:6px;padding:0 8px;border-radius:99px;background:#DCE3E0;color:#52605C;font-size:.78rem;font-weight:600}
 .stoptag.starttag{background:var(--teal-bg);color:var(--teal-ink)}
 .paygrid{display:grid;gap:10px}
+.tile.locked{background:#F1F5F3}
+.tile.locked .fig{font-size:1.3rem;color:#4F5F5A}
+.nav a svg{width:14px;height:14px;vertical-align:-2px;margin-left:5px}
+.lockedpage{max-width:580px;margin:56px auto;text-align:center;background:var(--paper);border:1.5px solid var(--line);border-radius:16px;padding:40px 28px}
+.lockedpage .lockicon{width:72px;height:72px;border-radius:50%;background:#E3E8E6;color:#4F5F5A;display:flex;align-items:center;justify-content:center;margin:0 auto 18px}
+.lockedpage .lockicon svg{width:34px;height:34px}
+.lockedpage h1{font-size:clamp(1.6rem,3.4vw,2.2rem);font-weight:800;margin-bottom:10px}
+.lockedpage p{margin:0 auto 22px;color:var(--ink-soft);max-width:44ch}
+.lockedpage .lockbtns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .attbtns{display:flex;gap:8px;flex-wrap:wrap}
 .sumtable{min-width:900px}
 .rdsub{font-size:.85rem;color:var(--ink-soft);margin-top:2px}
@@ -170,9 +179,8 @@ tr.stopped td.sticky1,tr.stopped td.sticky2{color:#6F7C78}
 .sumtable tfoot td{font-size:.95rem}
 .sumtable tfoot tr.share td{font-weight:500;color:var(--ink-soft);background:var(--paper)}
 .sumnote{margin:0 0 14px;color:var(--ink-soft)}
-.identity .weblink{margin-top:14px}
-.identity .weblink a{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
-.identity .weblink a:hover{background:rgba(255,255,255,.6)}
+.identity h1 a{color:inherit;text-decoration:underline;text-decoration-color:transparent;text-decoration-thickness:5px;text-underline-offset:8px;transition:text-decoration-color .15s}
+.identity h1 a:hover,.identity h1 a:focus-visible{text-decoration-color:var(--gold)}
 .cell.free{background:#FFF3C4;border:1.5px solid #E3C25A;color:#6B4E00;font-weight:800;font-size:.78rem;letter-spacing:.02em}
 td.past{color:var(--red);font-weight:700}
 .keyline{display:flex;gap:18px;flex-wrap:wrap;margin:12px 2px 0;font-size:.88rem;color:var(--ink-soft)}
@@ -332,6 +340,7 @@ const ICON = {
   edit:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   plus:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   camera:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
+  lock:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   clip:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg>',
   sheet:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>',
   upload:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/></svg>'
@@ -419,6 +428,7 @@ function chooseData() {
   D = clone(ledger || normalize(SEED));
   D.minutes = clone(mins ? mins.minutes : []);
   D.minutesUpdatedAt = mins ? (mins.updatedAt || '') : '';
+  if (!canEditMinutes()) { D.minutes = []; D.minutesUpdatedAt = ''; }   // the minutes are private
 }
 let saveTimer = null;
 const pend = {ledger: false, minutes: false};
@@ -608,9 +618,10 @@ const app = $('#app');
 
 function topbar(page) {
   const links = [['#/', 'Home', 'home'], ['#/membership', 'Membership payment', 'membership'], ['#/expenses', 'Expenses', 'expenses'], ['#/cash', 'Cash balance', 'cash'], ['#/minutes', 'Minutes of the meeting', 'minutes']];
+  const navText = l => l[1] + (l[2] === 'minutes' && !canEditMinutes() ? ICON.lock : '');
   return `<header class="topbar"><div class="in">
     <a class="brand" href="#/"><img src="${LOGO}" alt="">GPHA</a>
-    <nav class="nav" aria-label="Main">${links.map(l => `<a href="${l[0]}" ${l[2] === page ? 'aria-current="page"' : ''}>${l[1]}</a>`).join('')}</nav>
+    <nav class="nav" aria-label="Main">${links.map(l => `<a href="${l[0]}" ${l[2] === page ? 'aria-current="page"' : ''}>${navText(l)}</a>`).join('')}</nav>
     <div class="who">
       ${CLOUD ? (canEditMinutes() ? syncPill() : '') : (canEditMinutes() ? `<button class="btn" data-act="publish">${unpublished() ? '<span class="dot" id="pubdot" title="Changes not on the website yet"></span>' : ''}Publish</button>` : '')}
       <span class="chip">${ROLE_LABEL[S.role]}</span>
@@ -626,9 +637,9 @@ function updateStatus() {
 
 function viewHome() {
   const identity = `<section class="identity"><div class="logo-wrap"><img src="${LOGO}" alt="G. Pedro Neighborhood Association seal, Barangay New Zaniga, Mandaluyong City"></div>
-    <h1>Welcome to GPHA</h1>
+    <h1><a href="https://jjardenico1226.github.io/GPHA/" target="_blank" rel="noopener noreferrer" title="Open the GPHA website" aria-label="Welcome to GPHA. Opens the GPHA website in a new tab.">Welcome to GPHA</a></h1>
     <p>G. Pedro Neighborhood Association</p><p>Barangay New Zaniga, Mandaluyong City</p>
-    <p class="weblink"><a href="https://jjardenico1226.github.io/GPHA/" target="_blank" rel="noopener noreferrer" aria-label="GPHA website, opens in a new tab">jjardenico1226.github.io/GPHA</a></p></section>`;
+    </section>`;
   if (!S.role) {
     return `<div class="home">${identity}
       <form class="login" id="login" novalidate>
@@ -645,7 +656,7 @@ function viewHome() {
   const cash = round2(collectedTotal('all') + otherTotal('all') - expenseTotal('all'));
   const carry = round2(cash - (yearIn - yearOut));   // money brought in from other years, so the tiles always add up
   const last = [...D.minutes].sort((a, b) => b.date.localeCompare(a.date))[0];
-  const tile = (href, color, icon, title, sub, fig, cap) => `<a class="tile" style="--c:${color}" href="${href}">${icon}<h2>${title}</h2><span class="sub">${sub}</span><span class="fig num">${fig}</span><span class="cap">${cap}</span></a>`;
+  const tile = (href, color, icon, title, sub, fig, cap, cls = '') => `<a class="tile ${cls}" style="--c:${color}" href="${href}">${icon}<h2>${title}</h2><span class="sub">${sub}</span><span class="fig num">${fig}</span><span class="cap">${cap}</span></a>`;
   return `<div class="home">
     <div class="homebar"><span class="chip ${S.role === 'guest' ? 'guest' : ''}"><i></i>${S.role === 'guest' ? 'Viewing as Guest' : 'Signed in as ' + ROLE_LABEL[S.role]}</span><button class="btn small" data-act="logout">Log out</button></div>
     ${identity}
@@ -654,7 +665,9 @@ function viewHome() {
         ${tile('#/membership', '#1B3C8C', ICON.members, 'Membership payment', 'Homeowners, tenants and others', fmt(yearIn), 'collected in ' + CUR_Y + ', whole year')}
         ${tile('#/expenses', '#B80F2A', ICON.expenses, 'Expenses', 'Salary, helps, utilities, projects, others', fmt(yearOut), 'spent in ' + CUR_Y + ', whole year')}
         ${tile('#/cash', '#0B7A75', ICON.cash, 'Cash balance', 'Everything collected minus expenses', fmt(cash), carry ? 'cash on hand, including ' + fmt(carry) + ' carried over from other years' : 'cash on hand: collected minus spent')}
-        ${tile('#/minutes', '#D99A00', ICON.minutes, 'Minutes of the meeting', 'Notes, photos and files', last ? fmtDate(last.date) : 'None yet', last ? 'latest meeting' : 'no minutes recorded')}
+        ${canEditMinutes()
+          ? tile('#/minutes', '#D99A00', ICON.minutes, 'Minutes of the meeting', 'Notes, photos and files', last ? fmtDate(last.date) : 'None yet', last ? 'latest meeting' : 'no minutes recorded')
+          : tile('#/minutes', '#8A9692', ICON.lock, 'Minutes of the meeting', 'Private, for the officers', 'Officers only', 'sign in as an officer to read', 'locked')}
       </div></section></div>`;
 }
 
@@ -893,7 +906,14 @@ function viewCash() {
       ${max === 0 ? '<p class="note" style="margin:16px 0 0">No expenses recorded for this period yet.</p>' : ''}</section></main>`;
 }
 
+function viewMinutesLocked() {
+  return `${topbar('minutes')}<main><section class="lockedpage" aria-labelledby="lk">
+    <div class="lockicon">${ICON.lock}</div><h1 id="lk">Sorry, this is for officers only</h1>
+    <p>The minutes of the meeting are private. Only the association's treasurer and secretary can read them.</p>
+    <div class="lockbtns"><a class="btn primary" href="#/">Back to home</a><button class="btn" data-act="logout">Sign in as an officer</button></div></section></main>`;
+}
 function viewMinutes() {
+  if (!canEditMinutes()) return viewMinutesLocked();
   const list = [...D.minutes].sort((a, b) => b.date.localeCompare(a.date));
   return `${topbar('minutes')}<main>
     <div class="pagehead"><div><h1>Minutes of the meeting</h1><p>Open a meeting to read the full minutes, see photos and download files.</p></div>
@@ -1476,8 +1496,15 @@ async function withBlobs(fn) {
   try { await fn(); return true; } catch (e) { toast('Could not load the attached pictures or files. Check your connection and try again.'); return false; }
 }
 
+// The minutes are private. The server only gives them to a signed-in treasurer or secretary, so a guest never receives them.
+async function readMinutes() {
+  if (!canEditMinutes()) return {ok: true, updatedAt: '', data: {minutes: []}};
+  let r = await apiPost({action: 'readminutes', role: S.role, password: SYNC.pass});
+  if (!r.ok && /unknown action/i.test(r.error || '')) r = await apiGet({action: 'get', doc: 'minutes'});   // older Google script
+  return r;
+}
 async function loadCloud() {
-  const [l, m] = await Promise.all([apiGet({action: 'get', doc: 'ledger'}), apiGet({action: 'get', doc: 'minutes'})]);
+  const [l, m] = await Promise.all([apiGet({action: 'get', doc: 'ledger'}), readMinutes()]);
   if (!l.ok || !m.ok) throw new Error('server');
   SYNC.stamp.ledger = l.updatedAt || ''; SYNC.stamp.minutes = m.updatedAt || '';
   let ledger = l.empty ? null : normalize(l.data), mins = m.empty ? null : (m.data.minutes || []);
@@ -1524,7 +1551,7 @@ async function syncNow() {
   } finally { SYNC.busy = false; }
 }
 async function takeServer(doc) {
-  const r = await apiGet({action: 'get', doc});
+  const r = doc === 'minutes' ? await readMinutes() : await apiGet({action: 'get', doc});
   if (!r.ok || r.empty) return;
   if (doc === 'ledger') { const keep = D.minutes; D = normalize(r.data); D.minutes = keep; D.minutesUpdatedAt = ''; }
   else D.minutes = r.data.minutes || [];
@@ -1541,8 +1568,8 @@ async function pollOnce() {
       const r = await apiGet({action: 'get', doc: 'ledger'});
       if (r.ok && !r.empty && !SYNC.dirty.ledger && !modalStack.length) { const keep = D.minutes; D = normalize(r.data); D.minutes = keep; D.minutesUpdatedAt = ''; SYNC.stamp.ledger = r.updatedAt; changed = true; }
     }
-    if (st.minutes && st.minutes !== SYNC.stamp.minutes && !SYNC.dirty.minutes) {
-      const r = await apiGet({action: 'get', doc: 'minutes'});
+    if (canEditMinutes() && st.minutes && st.minutes !== SYNC.stamp.minutes && !SYNC.dirty.minutes) {
+      const r = await readMinutes();
       if (r.ok && !r.empty && !SYNC.dirty.minutes && !modalStack.length) { D.minutes = r.data.minutes || []; SYNC.stamp.minutes = r.updatedAt; changed = true; }
     }
     if (changed) { collectKnown(); render(); }
